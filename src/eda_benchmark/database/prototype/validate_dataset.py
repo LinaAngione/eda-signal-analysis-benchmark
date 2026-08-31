@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 from collections import defaultdict
 from pathlib import Path
 
@@ -17,14 +16,6 @@ EXPECTED_KEYS = {
     "observed_eda", "tonic_gt", "phasic_gt", "scr_driver",
     "noise", "artifact", "artifact_driver",
 }
-
-
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def _require(condition: bool, message: str) -> None:
@@ -52,8 +43,7 @@ def validate_dataset(database_path: Path) -> dict[str, int]:
             SELECT g.id_generazione, g.id_config_edart, g.indice_generazione,
                    g.stato, g.snr_effettivo_db, g.numero_scr_effettivo,
                    g.numero_artefatti_effettivo, s.id_segnale,
-                   s.numero_campioni, s.percorso_file, s.percorso_immagine,
-                   s.checksum_sha256
+                   s.numero_campioni, s.percorso_file, s.percorso_immagine
             FROM generazione AS g
             LEFT JOIN segnale_eda AS s USING (id_generazione)
             ORDER BY g.id_generazione
@@ -78,7 +68,7 @@ def validate_dataset(database_path: Path) -> dict[str, int]:
         for generation in generations:
             (generation_id, config_id, index, _, effective_snr, scr_count,
              artifact_count, signal_id, samples, relative_file,
-             relative_image, checksum) = generation
+             relative_image) = generation
             config = config_by_id[config_id]
             (_, code, _, fs, target_snr, lambda_art) = config
             indices[config_id].append(index)
@@ -95,7 +85,6 @@ def validate_dataset(database_path: Path) -> dict[str, int]:
             file_path = (base_directory / relative_file).resolve()
             _require(file_path.is_relative_to(base_directory), "Percorso NPZ fuori dal dataset.")
             _require(file_path.is_file(), f"File mancante: {file_path}")
-            _require(_sha256(file_path) == checksum, f"Checksum errato: {file_path.name}")
             with np.load(file_path) as data:
                 _require(set(data.files) == EXPECTED_KEYS,
                          f"Chiavi NPZ errate in {file_path.name}.")

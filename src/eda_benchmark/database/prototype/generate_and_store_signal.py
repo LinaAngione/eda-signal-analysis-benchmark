@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import os
 import sqlite3
 import tempfile
@@ -53,7 +52,6 @@ class StoredSignal:
     effective_snr_db: float | None
     file_path: Path
     image_path: Path
-    checksum_sha256: str
 
 
 def create_missing_generations(database_path: Path) -> list[int]:
@@ -173,14 +171,6 @@ def calculate_effective_snr_db(phasic: np.ndarray, noise: np.ndarray) -> float |
     if phasic_power <= 0.0 or noise_power <= 0.0:
         return None
     return float(10.0 * np.log10(phasic_power / noise_power))
-
-
-def sha256_file(file_path: Path) -> str:
-    digest = hashlib.sha256()
-    with file_path.open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def save_signal_plot(
@@ -322,7 +312,6 @@ def generate_and_store_signal(database_path: Path, generation_id: int) -> Stored
         file_moved = True
         temporary_image_path.replace(final_image_path)
         image_moved = True
-        checksum = sha256_file(final_path)
         relative_path = final_path.relative_to(database_path.parent).as_posix()
         relative_image_path = final_image_path.relative_to(database_path.parent).as_posix()
 
@@ -331,11 +320,11 @@ def generate_and_store_signal(database_path: Path, generation_id: int) -> Stored
                 """
                 INSERT INTO segnale_eda (
                     id_generazione, numero_campioni, formato_dati,
-                    percorso_file, percorso_immagine, checksum_sha256
-                ) VALUES (?, ?, 'NPZ_COMPRESSO', ?, ?, ?)
+                    percorso_file, percorso_immagine
+                ) VALUES (?, ?, 'NPZ_COMPRESSO', ?, ?)
                 """,
                 (generation_id, expected_samples, relative_path,
-                 relative_image_path, checksum),
+                 relative_image_path),
             )
             signal_id = int(cursor.lastrowid)
             connection.executemany(
@@ -364,7 +353,7 @@ def generate_and_store_signal(database_path: Path, generation_id: int) -> Stored
 
         return StoredSignal(signal_id, generation_id, parameters.scenario_code,
                             expected_samples, len(events), artifact_count,
-                            effective_snr, final_path, final_image_path, checksum)
+                            effective_snr, final_path, final_image_path)
     except Exception as error:
         if temporary_path is not None and temporary_path.exists():
             temporary_path.unlink()

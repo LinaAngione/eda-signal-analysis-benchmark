@@ -54,9 +54,6 @@ CREATE TABLE IF NOT EXISTS segnale_eda (
     percorso_file TEXT NOT NULL UNIQUE CHECK (length(trim(percorso_file)) > 0),
     percorso_immagine TEXT
         CHECK (percorso_immagine IS NULL OR length(trim(percorso_immagine)) > 0),
-    checksum_sha256 TEXT NOT NULL
-        CHECK (length(checksum_sha256) = 64
-               AND checksum_sha256 NOT GLOB '*[^0-9A-Fa-f]*'),
     FOREIGN KEY (id_generazione)
         REFERENCES generazione (id_generazione)
         ON UPDATE CASCADE ON DELETE CASCADE
