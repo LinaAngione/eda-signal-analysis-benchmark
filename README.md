@@ -1,6 +1,6 @@
 # EDA Signal Analysis Benchmark
 
-Bachelor's thesis project focused on benchmarking and comparing tools and
+Bachelor's thesis project focused on comparing tools and
 pipelines for electrodermal activity (EDA) signal processing and feature
 extraction.
 
