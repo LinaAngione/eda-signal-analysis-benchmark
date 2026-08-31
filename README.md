@@ -8,8 +8,6 @@ extraction.
 
 - `src/eda_benchmark/`: reusable project code. Database code is divided into
   the initial `database/prototype/` and the complete `database/main/`.
-- `scripts/`: executable scripts for dataset generation, tool execution and
-  result export.
 - `data/`: input, synthetic and processed data.
 - `results/`: generated tables, figures and reports.
 - `tests/`: automated tests.
