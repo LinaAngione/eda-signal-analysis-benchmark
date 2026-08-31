@@ -1,0 +1,45 @@
+# Python environments and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# IDE and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Temporary files
+*.tmp
+*.log
+~$*
+
+# Earlier local database experiment
+src/eda_benchmark/database/singoloSegnale/
+
+# Generated data and results
+data/generated/**
+data/processed/**
+results/**
+!results/README.md
+
+# Third-party tools downloaded locally
+external/*
+!external/README.md
+
+# Keep the directory structure in Git
+!data/generated/.gitkeep
+!data/processed/.gitkeep
+!results/tables/.gitkeep
+!results/figures/.gitkeep
+!results/reports/.gitkeep
