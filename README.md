@@ -18,3 +18,11 @@ for the official download sources and expected local paths.
 
 The existing experimental code will be migrated into this structure
 incrementally, preserving the generated dataset and its SQLite database.
+
+## Current benchmark scope
+
+The current comparison is limited to Ledalab and NeuroKit2. Tool results are
+stored event by event using only SCR peak position and amplitude; onset is kept
+out of the comparison for now. The additive SQLite schema and its validation
+instructions are documented in
+[`src/eda_benchmark/database/main/README.md`](src/eda_benchmark/database/main/README.md).

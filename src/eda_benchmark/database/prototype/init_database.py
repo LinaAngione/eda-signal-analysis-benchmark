@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 
@@ -98,11 +99,12 @@ def initialize_database(database_path: Path) -> None:
     database_path = database_path.resolve()
     database_path.parent.mkdir(parents=True, exist_ok=True)
 
-    with connect(database_path) as connection:
-        connection.executescript(SCHEMA_SQL)
-        violations = connection.execute("PRAGMA foreign_key_check").fetchall()
-        if violations:
-            raise RuntimeError(f"Violazioni delle chiavi esterne: {violations}")
+    with closing(connect(database_path)) as connection:
+        with connection:
+            connection.executescript(SCHEMA_SQL)
+            violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+            if violations:
+                raise RuntimeError(f"Violazioni delle chiavi esterne: {violations}")
 
     print(f"Database inizializzato: {database_path}")
 

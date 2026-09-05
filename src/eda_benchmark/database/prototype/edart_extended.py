@@ -105,6 +105,13 @@ class EDArtExtended:
             if driver_sample >= number_samples:
                 break
 
+            peak_sample = driver_sample + peak_offset
+            # Gli eventi successivi possono soltanto cadere piu' avanti nel
+            # tempo: se questo picco e' gia' fuori dal segnale, terminiamo la
+            # generazione senza inserire un impulso SCR troncato.
+            if peak_sample >= number_samples:
+                break
+
             amplitude = float(10.0 ** np.random.normal(
                 mean_phasic_log, standard_deviation_phasic_log
             ))
@@ -116,7 +123,7 @@ class EDArtExtended:
                 numero_evento=len(events) + 1,
                 driver_sample=driver_sample,
                 onset_sample_gt=driver_sample,
-                peak_sample_gt=driver_sample + peak_offset,
+                peak_sample_gt=peak_sample,
                 amplitude_gt_us=amplitude,
             ))
         #--------------------------------------------------

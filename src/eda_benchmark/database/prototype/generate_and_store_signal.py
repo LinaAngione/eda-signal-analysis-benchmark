@@ -158,8 +158,8 @@ def validate_events(
             raise ValueError("onset_sample_gt deve coincidere con driver_sample.")
         if not 0 <= event.driver_sample < expected_samples:
             raise ValueError("Evento SCR fuori dai limiti del segnale.")
-        if event.peak_sample_gt <= event.driver_sample:
-            raise ValueError("Picco SCR non successivo al driver.")
+        if not event.driver_sample < event.peak_sample_gt < expected_samples:
+            raise ValueError("Picco SCR non successivo al driver o fuori dal segnale.")
         if event.amplitude_gt_us <= 0 or not np.isfinite(event.amplitude_gt_us):
             raise ValueError("Ampiezza ground truth non valida.")
         previous = event.driver_sample

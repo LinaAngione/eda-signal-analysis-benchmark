@@ -58,12 +58,12 @@ def validate_dataset(database_path: Path) -> dict[str, int]:
                  "PRAGMA foreign_key_check ha rilevato violazioni.")
 
         indices: dict[int, list[int]] = defaultdict(list)
-        events_by_signal: dict[int, list[int]] = defaultdict(list)
-        for signal_id, driver in connection.execute(
-            "SELECT id_segnale, driver_sample FROM evento_scr_gt "
+        events_by_signal: dict[int, list[tuple[int, int]]] = defaultdict(list)
+        for signal_id, driver, peak in connection.execute(
+            "SELECT id_segnale, driver_sample, peak_sample_gt FROM evento_scr_gt "
             "ORDER BY id_segnale, numero_evento"
         ):
-            events_by_signal[int(signal_id)].append(int(driver))
+            events_by_signal[int(signal_id)].append((int(driver), int(peak)))
 
         for generation in generations:
             (generation_id, config_id, index, _, effective_snr, scr_count,
@@ -119,8 +119,12 @@ def validate_dataset(database_path: Path) -> dict[str, int]:
                          f"Risoluzione insufficiente: {image_path}")
                 image.verify()
 
-            drivers = events_by_signal[signal_id]
-            _require(len(drivers) == scr_count, f"{code}: righe evento incoerenti.")
+            events = events_by_signal[signal_id]
+            _require(len(events) == scr_count, f"{code}: righe evento incoerenti.")
+            _require(
+                all(0 <= driver < peak < samples for driver, peak in events),
+                f"{code}: driver o picco ground truth fuori dai limiti del segnale.",
+            )
 
         for config_id, found_indices in indices.items():
             expected = list(range(1, config_by_id[config_id][2] + 1))
