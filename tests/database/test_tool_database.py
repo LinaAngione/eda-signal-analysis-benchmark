@@ -192,7 +192,8 @@ class ToolDatabaseTest(unittest.TestCase):
                 """
                 SELECT numero_eventi_gt, numero_eventi_tool, veri_positivi,
                        falsi_positivi, falsi_negativi, precisione, richiamo,
-                       f1_score, mae_picco_s, mae_ampiezza_us
+                       f1_score, bias_picco_s, mae_picco_s, rmse_picco_s,
+                       mae_ampiezza_us
                 FROM vista_metriche_valutazione
                 """
             ).fetchone()
@@ -205,7 +206,9 @@ class ToolDatabaseTest(unittest.TestCase):
         self.assertAlmostEqual(metrics[6], 1.0)
         self.assertAlmostEqual(metrics[7], 2 / 3)
         self.assertAlmostEqual(metrics[8], 1 / 32)
-        self.assertAlmostEqual(metrics[9], 0.1)
+        self.assertAlmostEqual(metrics[9], 1 / 32)
+        self.assertAlmostEqual(metrics[10], 1 / 32)
+        self.assertAlmostEqual(metrics[11], 0.1)
 
     def test_constraints_reject_out_of_range_peak_and_distant_match(self) -> None:
         execution_id, evaluation_id, _ = self.insert_example()

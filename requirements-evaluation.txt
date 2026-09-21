@@ -1,0 +1,3 @@
+# Dipendenze delle due implementazioni confrontate per il matching SCR.
+scipy==1.18.1
+networkx==3.6.1

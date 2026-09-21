@@ -1,26 +1,23 @@
-"""Test senza MATLAB per l'adapter Ledalab su un singolo segnale."""
-
-from __future__ import annotations
+"""Test degli output della prova Ledalab senza avviare MATLAB."""
 
 import csv
-import contextlib
+import json
 import sqlite3
 import sys
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 
 import numpy as np
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-SRC_DIRECTORY = PROJECT_ROOT / "src"
-sys.path.insert(0, str(SRC_DIRECTORY))
+sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
+from eda_benchmark.pipelines.common import load_signal, save_results  # noqa: E402
 from eda_benchmark.pipelines.ledalab.run_single_signal import (  # noqa: E402
-    load_signal_from_database,
-    read_ledalab_detections,
-    write_comparison_candidates,
+    read_detections,
     write_ledalab_input,
 )
 
@@ -37,7 +34,7 @@ class LedalabSingleSignalTest(unittest.TestCase):
             observed_eda=np.array([1.0, 1.1, 1.4, 1.2], dtype=float),
         )
 
-        with contextlib.closing(sqlite3.connect(self.database_path)) as connection, connection:
+        with closing(sqlite3.connect(self.database_path)) as connection:
             connection.executescript(
                 """
                 CREATE TABLE configurazione_edart (
@@ -63,48 +60,66 @@ class LedalabSingleSignalTest(unittest.TestCase):
                     peak_sample_gt INTEGER,
                     amplitude_gt_us REAL
                 );
-                INSERT INTO configurazione_edart
-                    VALUES (1, 'SCN_TEST', 2.0);
-                INSERT INTO generazione
-                    VALUES (1, 1, 1, 'COMPLETATA');
+                INSERT INTO configurazione_edart VALUES (1, 'SCN_TEST', 2.0);
+                INSERT INTO generazione VALUES (1, 1, 1, 'COMPLETATA');
                 INSERT INTO segnale_eda
                     VALUES (1, 1, 4, 'signals/signal.npz');
                 INSERT INTO evento_scr_gt VALUES (1, 1, 2, 0.4);
                 """
             )
+            connection.commit()
 
     def tearDown(self) -> None:
         self.temporary_directory.cleanup()
 
-    def test_load_and_write_ledalab_input(self) -> None:
-        signal = load_signal_from_database(self.database_path, 1)
+    def test_loads_signal_and_writes_ledalab_input(self) -> None:
+        observed_eda, sampling_rate_hz, scenario_code, ground_truth = load_signal(
+            self.database_path,
+            1,
+        )
         input_path = self.dataset_directory / "ledalab_input.txt"
-        write_ledalab_input(signal, input_path)
+        write_ledalab_input(input_path, observed_eda, sampling_rate_hz)
 
         written = np.loadtxt(input_path)
         np.testing.assert_allclose(written[:, 0], [0.0, 0.5, 1.0, 1.5])
-        np.testing.assert_allclose(written[:, 1], signal.observed_eda)
-        self.assertEqual(signal.ground_truth[0].peak_sample, 2)
+        np.testing.assert_allclose(written[:, 1], observed_eda)
+        self.assertEqual(scenario_code, "SCN_TEST")
+        self.assertEqual(ground_truth, [(1, 2, 0.4)])
 
-    def test_read_detections_and_write_comparison_candidates(self) -> None:
-        raw_output = self.dataset_directory / "ledalab_ttp.csv"
-        raw_output.write_text(
+    def test_reads_detections_and_saves_results(self) -> None:
+        events_path = self.dataset_directory / "ledalab_ttp.csv"
+        events_path.write_text(
             "peak_sample,peak_time_s,amplitude_us\n2,1.0,0.3\n",
             encoding="utf-8",
         )
-        detections = read_ledalab_detections(raw_output, 4, 2.0)
-        signal = load_signal_from_database(self.database_path, 1)
-        comparison = self.dataset_directory / "comparison.csv"
-        write_comparison_candidates(comparison, signal, detections)
+        detections = read_detections(events_path)
+        result_path = save_results(
+            output_directory=self.dataset_directory,
+            signal_id=1,
+            scenario_code="SCN_TEST",
+            sampling_rate_hz=2.0,
+            ground_truth=[(1, 2, 0.4)],
+            detections=detections,
+            detection_origin="LEDALAB_TTP",
+            tool_name="Ledalab",
+            tool_version="3.49",
+            elapsed_ms=12.5,
+            pipeline={"algorithm": "TTP", "amplitude_min_us": 0.01},
+        )
 
-        with comparison.open("r", encoding="utf-8", newline="") as handle:
-            rows = list(csv.DictReader(handle))
-        self.assertEqual([row["origine"] for row in rows], [
-            "GROUND_TRUTH",
-            "LEDALAB_TTP",
-        ])
-        self.assertEqual(rows[1]["peak_sample"], "2")
-        self.assertEqual(detections[0].amplitude_us, 0.3)
+        with (self.dataset_directory / "comparison_candidates.csv").open(
+            "r", encoding="utf-8", newline=""
+        ) as handle:
+            comparison = list(csv.DictReader(handle))
+        result = json.loads(result_path.read_text(encoding="utf-8"))
+
+        self.assertEqual(
+            [row["origine"] for row in comparison],
+            ["GROUND_TRUTH", "LEDALAB_TTP"],
+        )
+        self.assertEqual(detections, [(1, 2, 1.0, 0.3)])
+        self.assertEqual(result["tool"]["version"], "3.49")
+        self.assertEqual(result["tool"]["execution_time_ms"], 12.5)
 
 
 if __name__ == "__main__":

@@ -8,6 +8,8 @@ extraction.
 
 - `src/eda_benchmark/`: reusable project code. Database code is divided into
   the initial `database/prototype/` and the complete `database/main/`.
+- `src/eda_benchmark/pipelines/common.py`: caricamento del segnale e salvataggio
+  degli output condivisi da tutti i tool EDA.
 - `data/`: input, synthetic and processed data.
 - `results/`: generated tables, figures and reports.
 - `tests/`: automated tests.
@@ -26,3 +28,43 @@ stored event by event using only SCR peak position and amplitude; onset is kept
 out of the comparison for now. The additive SQLite schema and its validation
 instructions are documented in
 [`src/eda_benchmark/database/main/README.md`](src/eda_benchmark/database/main/README.md).
+
+## Event matching method
+
+Detected SCR peaks are associated with ground-truth peaks using the optimal
+one-to-one matching principle proposed by Liu and Haralick (2002). The cost of
+a valid pair is its absolute temporal distance in samples. Pairs outside the
+configured tolerance are represented as high-cost ghost pairs. The assignment
+therefore maximizes the number of valid pairs first and, among solutions with
+the same cardinality, minimizes total localization error. Unmatched
+ground-truth peaks are false negatives and unmatched detections are false
+positives.
+
+The primary SciPy implementation and its methodology identifier
+`LIU_HARALICK_2002_OPTIMAL_ONE_TO_ONE` are in
+[`src/eda_benchmark/evaluation/event_matching.py`](src/eda_benchmark/evaluation/event_matching.py).
+An alternative NetworkX implementation is available in
+[`src/eda_benchmark/evaluation/event_matching_networkx.py`](src/eda_benchmark/evaluation/event_matching_networkx.py).
+Their direct dependencies are pinned in `requirements-evaluation.txt`, and the
+equivalence of their optimization objectives is checked by
+`tests/evaluation/test_event_matching_implementations.py`.
+The reference is G. Liu and R. M. Haralick, *Optimal matching problem in
+detection and recognition performance evaluation*, Pattern Recognition 35(10),
+2125-2139, 2002, DOI: https://doi.org/10.1016/S0031-3203(01)00204-7.
+
+## Peak evaluation metrics
+
+The current peak tolerance is 0.5 seconds. At the dataset sampling rate of
+32 Hz this corresponds to 16 samples, with the boundary included. After the
+one-to-one matching, `calculate_peak_detection_metrics` computes:
+
+- true positives: matched peak pairs;
+- false positives: unmatched tool detections;
+- false negatives: unmatched ground-truth peaks;
+- precision, recall and F1 score from those three counts;
+- temporal bias, MAE and RMSE in seconds over matched pairs only.
+
+The signed temporal error is always `tool peak - ground-truth peak`, so a
+positive bias indicates a late detection. Temporal errors are undefined when
+there are no matched pairs and are therefore represented as `None` in Python
+and `NULL` in SQLite.

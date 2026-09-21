@@ -1,0 +1,145 @@
+"""Esegue una prova semplice di NeuroKit2 su un segnale del database."""
+
+import argparse
+import importlib.metadata
+import os
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+
+SRC_DIRECTORY = Path(__file__).resolve().parents[3]
+if str(SRC_DIRECTORY) not in sys.path:
+    sys.path.insert(0, str(SRC_DIRECTORY))
+
+from eda_benchmark.pipelines.common import (  # noqa: E402
+    DEFAULT_DATABASE_PATH,
+    PROJECT_ROOT,
+    load_signal,
+    save_results,
+)
+
+
+DEFAULT_OUTPUT_ROOT = (
+    PROJECT_ROOT / "results" / "tool_outputs" / "neurokit2" / "single_signal"
+)
+
+
+def run_neurokit2(
+    observed_eda: np.ndarray,
+    sampling_rate_hz: float,
+    amplitude_min_relative: float,
+) -> tuple[list[tuple[int, int, float, float]], str, float]:
+    """Pulisce il segnale, estrae la parte fasica e trova i picchi SCR."""
+
+    import neurokit2 as nk
+
+    started = time.perf_counter()
+    cleaned = nk.eda_clean(
+        observed_eda,
+        sampling_rate=sampling_rate_hz,
+        method="neurokit",
+    )
+    decomposed = nk.eda_phasic(
+        cleaned,
+        sampling_rate=sampling_rate_hz,
+        method="highpass",
+    )
+    _, info = nk.eda_peaks(
+        decomposed["EDA_Phasic"],
+        sampling_rate=sampling_rate_hz,
+        method="neurokit",
+        amplitude_min=amplitude_min_relative,
+    )
+    elapsed_ms = (time.perf_counter() - started) * 1000
+
+    #lista di tuple (numero evento, campione picco, tempo picco, ampiezza picco) per ogni picco rilevato
+    detections = [
+        (
+            event_number,
+            int(peak_sample),
+            int(peak_sample) / sampling_rate_hz,
+            float(amplitude_us),
+        )
+        for event_number, (peak_sample, amplitude_us) in enumerate(
+            zip(info["SCR_Peaks"], info["SCR_Amplitude"], strict=True),
+            start=1,
+        )
+    ]
+    return detections, importlib.metadata.version("neurokit2"), elapsed_ms
+
+
+def run_single_signal(
+    database_path: Path,
+    signal_id: int,
+    output_directory: Path,
+    amplitude_min_relative: float,
+) -> Path:
+    """Esegue la prova completa su un singolo segnale."""
+
+    matplotlib_cache = output_directory / ".matplotlib"
+    matplotlib_cache.mkdir(parents=True, exist_ok=True)
+    os.environ.setdefault("MPLCONFIGDIR", str(matplotlib_cache))
+
+    observed_eda, sampling_rate_hz, scenario_code, ground_truth = load_signal(
+        database_path,
+        signal_id,
+    )
+    detections, version, elapsed_ms = run_neurokit2(
+        observed_eda,
+        sampling_rate_hz,
+        amplitude_min_relative,
+    )
+    result_path = save_results(
+        output_directory=output_directory,
+        signal_id=signal_id,
+        scenario_code=scenario_code,
+        sampling_rate_hz=sampling_rate_hz,
+        ground_truth=ground_truth,
+        detections=detections,
+        detection_origin="NEUROKIT2",
+        tool_name="NeuroKit2",
+        tool_version=version,
+        elapsed_ms=elapsed_ms,
+        pipeline={
+            "cleaning_method": "neurokit",
+            "phasic_method": "highpass",
+            "peaks_method": "neurokit",
+            "amplitude_min_relative": amplitude_min_relative,
+        },
+        events_filename="neurokit2_events.csv",
+    )
+
+    print(
+        f"Segnale {signal_id} ({scenario_code}): "
+        f"GT={len(ground_truth)}, NeuroKit2={len(detections)}"
+    )
+    print(f"Risultati salvati in: {output_directory}")
+    return result_path
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Esegue NeuroKit2 su un singolo segnale EDA."
+    )
+    parser.add_argument("--database", type=Path, default=DEFAULT_DATABASE_PATH)
+    parser.add_argument("--signal-id", type=int, default=1)
+    parser.add_argument("--amplitude-min-relative", type=float, default=0.1)
+    parser.add_argument("--output-directory", type=Path)
+    arguments = parser.parse_args()
+
+    output_directory = arguments.output_directory or (
+        DEFAULT_OUTPUT_ROOT / f"signal_{arguments.signal_id:04d}"
+    )
+    run_single_signal(
+        database_path=arguments.database,
+        signal_id=arguments.signal_id,
+        output_directory=output_directory,
+        amplitude_min_relative=arguments.amplitude_min_relative,
+    )
+
+
+if __name__ == "__main__":
+    main()
