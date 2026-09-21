@@ -29,6 +29,13 @@ out of the comparison for now. The additive SQLite schema and its validation
 instructions are documented in
 [`src/eda_benchmark/database/main/README.md`](src/eda_benchmark/database/main/README.md).
 
+After registering the tool configurations, both pipelines can be executed on
+all completed signals and persisted in SQLite with:
+
+```powershell
+python src/eda_benchmark/pipelines/run_tool_benchmark.py
+```
+
 ## Event matching method
 
 Detected SCR peaks are associated with ground-truth peaks using the optimal
@@ -51,6 +58,13 @@ equivalence of their optimization objectives is checked by
 The reference is G. Liu and R. M. Haralick, *Optimal matching problem in
 detection and recognition performance evaluation*, Pattern Recognition 35(10),
 2125-2139, 2002, DOI: https://doi.org/10.1016/S0031-3203(01)00204-7.
+
+The 0.5-second evaluation configuration can be registered and applied to all
+completed tool executions with:
+
+```powershell
+python src/eda_benchmark/evaluation/run_database_evaluation.py
+```
 
 ## Peak evaluation metrics
 

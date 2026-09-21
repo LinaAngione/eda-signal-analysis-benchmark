@@ -6,15 +6,55 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import numpy as np
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from eda_benchmark.pipelines.common import save_results  # noqa: E402
+from eda_benchmark.pipelines.neurokit2.run_single_signal import (  # noqa: E402
+    run_neurokit2,
+)
 
 
 class NeuroKit2SingleSignalTest(unittest.TestCase):
+    def test_excludes_peak_without_a_finite_amplitude(self) -> None:
+        fake_neurokit = SimpleNamespace(
+            eda_clean=lambda signal, **kwargs: signal,
+            eda_phasic=lambda signal, **kwargs: {"EDA_Phasic": signal},
+            eda_peaks=lambda signal, **kwargs: (
+                None,
+                {
+                    "SCR_Peaks": np.array([5, 10, 15]),
+                    "SCR_Amplitude": np.array([np.nan, 0.2, 0.3]),
+                },
+            ),
+        )
+
+        with (
+            patch.dict(sys.modules, {"neurokit2": fake_neurokit}),
+            patch(
+                "eda_benchmark.pipelines.neurokit2.run_single_signal."
+                "importlib.metadata.version",
+                return_value="0.2.13",
+            ),
+        ):
+            detections, version, _ = run_neurokit2(
+                np.linspace(0.0, 1.0, 32),
+                sampling_rate_hz=32.0,
+                amplitude_min_relative=0.1,
+            )
+
+        self.assertEqual(version, "0.2.13")
+        self.assertEqual(
+            detections,
+            [(1, 10, 0.3125, 0.2), (2, 15, 0.46875, 0.3)],
+        )
+
     def test_saves_events_comparison_and_result(self) -> None:
         ground_truth = [(1, 32, 0.3)]
         detections = [(1, 34, 1.0625, 0.25)]

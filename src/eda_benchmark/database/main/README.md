@@ -19,7 +19,7 @@ ma non compare in `evento_scr_tool`, nel matching o nelle metriche attuali.
 
 - `tool_eda`: anagrafica stabile di Ledalab e NeuroKit2;
 - `configurazione_tool`: versione, algoritmo, frequenza, nomi degli output,
-  definizione dell'ampiezza, parametri e ambiente;
+  parametri e ambiente;
 - `esecuzione_tool`: applicazione di una configurazione a un segnale e tempo di
   esecuzione;
 - `evento_scr_tool`: picco e ampiezza restituiti dal tool;
@@ -41,11 +41,18 @@ occorre registrare esplicitamente:
 
 1. la tolleranza temporale del picco in secondi;
 2. la strategia di matching uno-a-uno;
-3. la definizione di ampiezza adottata da ciascuna configurazione del tool.
+3. la definizione di ampiezza adottata da ciascun tool, documentata nella
+   metodologia della tesi.
 
 In particolare, non bisogna assumere che `SCR_Amplitude` di NeuroKit2 e
 `amp_ttp` di Ledalab coincidano automaticamente con l'ampiezza teorica di
 EDArt: la relazione va documentata e verificata sperimentalmente.
+
+NeuroKit2 puo' mantenere in `SCR_Peaks` un picco precedente al primo onset,
+assegnandogli `NaN` in `SCR_Amplitude`. La configurazione corrente registra
+esplicitamente `missing_amplitude_policy = exclude_peak`: quel solo candidato
+incompleto viene escluso, senza sostituire o stimare artificialmente
+l'ampiezza.
 
 ## Comandi
 
@@ -53,9 +60,13 @@ Dal root del progetto:
 
 ```powershell
 python src/eda_benchmark/database/main/init_tool_database.py
+python src/eda_benchmark/database/main/insert_tool_configurations.py
+python src/eda_benchmark/database/main/insert_evaluation_configuration.py
+python src/eda_benchmark/evaluation/run_database_evaluation.py
 python src/eda_benchmark/database/main/validate_tool_database.py
 ```
 
-Entrambi i comandi accettano `--database` per indicare un file SQLite diverso.
-L'inizializzazione e' idempotente e conserva le quattro tabelle e tutte le
-righe del dataset sintetico.
+I comandi accettano `--database` per indicare un file SQLite diverso.
+L'inizializzazione, l'inserimento delle configurazioni e la valutazione sono
+idempotenti e conservano le quattro tabelle e tutte le righe del dataset
+sintetico.

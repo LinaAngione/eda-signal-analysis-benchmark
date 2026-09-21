@@ -89,10 +89,9 @@ class ToolDatabaseTest(unittest.TestCase):
                 INSERT INTO configurazione_tool (
                     id_tool, nome_configurazione, versione_tool, algoritmo,
                     frequenza_campionamento_hz, campo_picco, campo_ampiezza,
-                    definizione_ampiezza, parametri_json, ambiente_json
+                    parametri_json, ambiente_json
                 ) VALUES (?, 'default-test', 'test', 'neurokit', 32,
                           'SCR_Peaks', 'SCR_Amplitude',
-                          'Ampiezza trough-to-peak sulla componente fasica',
                           '{"amplitude_min": 0.1}', '{"python": "test"}')
                 """,
                 (tool_id,),
@@ -177,6 +176,17 @@ class ToolDatabaseTest(unittest.TestCase):
         self.assertIn("peak_sample", columns)
         self.assertIn("amplitude_us", columns)
         self.assertFalse(any("onset" in column.lower() for column in columns))
+
+    def test_tool_configuration_does_not_duplicate_amplitude_definition(self) -> None:
+        with contextlib.closing(self.connect()) as connection, connection:
+            columns = {
+                row[1]
+                for row in connection.execute(
+                    "PRAGMA table_info(configurazione_tool)"
+                )
+            }
+        self.assertIn("campo_ampiezza", columns)
+        self.assertNotIn("definizione_ampiezza", columns)
 
     def test_views_derive_detection_and_error_metrics(self) -> None:
         self.insert_example()

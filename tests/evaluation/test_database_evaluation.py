@@ -1,0 +1,181 @@
+"""Test dell'applicazione del matching alle esecuzioni salvate in SQLite."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import sqlite3
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+SRC_DIRECTORY = PROJECT_ROOT / "src"
+sys.path.insert(0, str(SRC_DIRECTORY))
+
+from eda_benchmark.database.main.init_tool_database import (  # noqa: E402
+    initialize_tool_database,
+)
+from eda_benchmark.database.main.insert_evaluation_configuration import (  # noqa: E402
+    DEFAULT_EVALUATION_NAME,
+)
+from eda_benchmark.database.prototype.init_database import (  # noqa: E402
+    initialize_database,
+)
+from eda_benchmark.evaluation.event_matching import (  # noqa: E402
+    LIU_HARALICK_STRATEGY,
+)
+from eda_benchmark.evaluation.run_database_evaluation import (  # noqa: E402
+    run_database_evaluation,
+)
+
+
+class DatabaseEvaluationTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temporary_directory = tempfile.TemporaryDirectory()
+        self.database_path = (
+            Path(self.temporary_directory.name) / "eda_dataset.sqlite3"
+        )
+        with contextlib.redirect_stdout(io.StringIO()):
+            initialize_database(self.database_path)
+            initialize_tool_database(self.database_path)
+        self._insert_completed_execution()
+
+    def tearDown(self) -> None:
+        self.temporary_directory.cleanup()
+
+    def connect(self) -> sqlite3.Connection:
+        connection = sqlite3.connect(self.database_path)
+        connection.execute("PRAGMA foreign_keys = ON")
+        return connection
+
+    def _insert_completed_execution(self) -> None:
+        with contextlib.closing(self.connect()) as connection, connection:
+            connection.execute(
+                """
+                INSERT INTO configurazione_edart (
+                    id_config_edart, codice_scenario, descrizione,
+                    numero_segnali_previsti, lambda_scr_s, durata_s,
+                    frequenza_campionamento_hz
+                ) VALUES (1, 'TEST', 'Scenario di test', 1, 10, 120, 32)
+                """
+            )
+            connection.execute(
+                """
+                INSERT INTO generazione (
+                    id_generazione, id_config_edart, indice_generazione, seed,
+                    data_generazione, numero_scr_effettivo,
+                    numero_artefatti_effettivo, stato
+                ) VALUES (1, 1, 1, 1234, '2026-09-21T12:00:00', 2, 0,
+                          'COMPLETATA')
+                """
+            )
+            connection.execute(
+                """
+                INSERT INTO segnale_eda (
+                    id_segnale, id_generazione, numero_campioni,
+                    formato_dati, percorso_file
+                ) VALUES (1, 1, 100, 'NPZ', 'signals/test.npz')
+                """
+            )
+            connection.executemany(
+                """
+                INSERT INTO evento_scr_gt (
+                    id_evento_gt, id_segnale, numero_evento, driver_sample,
+                    onset_sample_gt, peak_sample_gt, amplitude_gt_us
+                ) VALUES (?, 1, ?, ?, ?, ?, ?)
+                """,
+                [
+                    (1, 1, 10, 10, 20, 0.5),
+                    (2, 2, 30, 30, 40, 0.4),
+                ],
+            )
+            tool_id = connection.execute(
+                "SELECT id_tool FROM tool_eda WHERE codice_tool = 'NEUROKIT2'"
+            ).fetchone()[0]
+            tool_configuration_id = connection.execute(
+                """
+                INSERT INTO configurazione_tool (
+                    id_tool, nome_configurazione, versione_tool, algoritmo,
+                    frequenza_campionamento_hz, campo_picco, campo_ampiezza
+                ) VALUES (?, 'test', 'test', 'test', 32,
+                          'SCR_Peaks', 'SCR_Amplitude')
+                """,
+                (tool_id,),
+            ).lastrowid
+            execution_id = connection.execute(
+                """
+                INSERT INTO esecuzione_tool (
+                    id_segnale, id_config_tool, data_inizio, data_fine,
+                    tempo_esecuzione_ms, stato
+                ) VALUES (1, ?, '2026-09-21T12:01:00',
+                          '2026-09-21T12:01:01', 10, 'COMPLETATA')
+                """,
+                (tool_configuration_id,),
+            ).lastrowid
+            connection.executemany(
+                """
+                INSERT INTO evento_scr_tool (
+                    id_esecuzione_tool, numero_evento,
+                    peak_sample, amplitude_us
+                ) VALUES (?, ?, ?, ?)
+                """,
+                [
+                    (execution_id, 1, 21, 0.6),
+                    (execution_id, 2, 56, 0.3),
+                    (execution_id, 3, 90, 0.2),
+                ],
+            )
+
+    def test_registers_and_applies_configuration_idempotently(self) -> None:
+        config_id, created, summary = run_database_evaluation(self.database_path)
+        self.assertTrue(created)
+        self.assertEqual(summary.evaluations, 1)
+        self.assertEqual(summary.matches, 2)
+        self.assertEqual(summary.false_positives, 1)
+        self.assertEqual(summary.false_negatives, 0)
+
+        second_id, second_created, second_summary = run_database_evaluation(
+            self.database_path
+        )
+        self.assertEqual(second_id, config_id)
+        self.assertFalse(second_created)
+        self.assertEqual(second_summary, summary)
+
+        with contextlib.closing(self.connect()) as connection:
+            configuration = connection.execute(
+                """
+                SELECT nome, tolleranza_picco_s, strategia_matching
+                FROM configurazione_valutazione
+                """
+            ).fetchone()
+            counts = connection.execute(
+                """
+                SELECT
+                    (SELECT COUNT(*) FROM configurazione_valutazione),
+                    (SELECT COUNT(*) FROM valutazione_esecuzione),
+                    (SELECT COUNT(*) FROM abbinamento_evento)
+                """
+            ).fetchone()
+            metrics = connection.execute(
+                """
+                SELECT veri_positivi, falsi_positivi, falsi_negativi,
+                       precisione, richiamo, f1_score
+                FROM vista_metriche_valutazione
+                """
+            ).fetchone()
+
+        self.assertEqual(configuration[0], DEFAULT_EVALUATION_NAME)
+        self.assertEqual(configuration[1], 0.5)
+        self.assertEqual(configuration[2], LIU_HARALICK_STRATEGY)
+        self.assertEqual(counts, (1, 1, 2))
+        self.assertEqual(metrics[:3], (2, 1, 0))
+        self.assertAlmostEqual(metrics[3], 2 / 3)
+        self.assertEqual(metrics[4], 1.0)
+        self.assertEqual(metrics[5], 0.8)
+
+
+if __name__ == "__main__":
+    unittest.main()

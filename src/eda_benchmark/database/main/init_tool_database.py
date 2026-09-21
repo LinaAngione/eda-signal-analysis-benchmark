@@ -47,8 +47,6 @@ CREATE TABLE IF NOT EXISTS configurazione_tool (
         CHECK (length(trim(campo_picco)) > 0),
     campo_ampiezza TEXT NOT NULL
         CHECK (length(trim(campo_ampiezza)) > 0),
-    definizione_ampiezza TEXT NOT NULL
-        CHECK (length(trim(definizione_ampiezza)) > 0),
     parametri_json TEXT NOT NULL DEFAULT '{}'
         CHECK (json_valid(parametri_json) AND json_type(parametri_json) = 'object'),
     ambiente_json TEXT NOT NULL DEFAULT '{}'

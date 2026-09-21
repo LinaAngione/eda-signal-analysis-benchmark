@@ -31,6 +31,10 @@ def run_neurokit2(
     observed_eda: np.ndarray,
     sampling_rate_hz: float,
     amplitude_min_relative: float,
+    cleaning_method: str = "neurokit",
+    phasic_method: str = "highpass",
+    phasic_cutoff_hz: float = 0.05,
+    peaks_method: str = "neurokit",
 ) -> tuple[list[tuple[int, int, float, float]], str, float]:
     """Pulisce il segnale, estrae la parte fasica e trova i picchi SCR."""
 
@@ -40,22 +44,27 @@ def run_neurokit2(
     cleaned = nk.eda_clean(
         observed_eda,
         sampling_rate=sampling_rate_hz,
-        method="neurokit",
+        method=cleaning_method,
     )
     decomposed = nk.eda_phasic(
         cleaned,
         sampling_rate=sampling_rate_hz,
-        method="highpass",
+        method=phasic_method,
+        cutoff=phasic_cutoff_hz,
     )
     _, info = nk.eda_peaks(
         decomposed["EDA_Phasic"],
         sampling_rate=sampling_rate_hz,
-        method="neurokit",
+        method=peaks_method,
         amplitude_min=amplitude_min_relative,
     )
     elapsed_ms = (time.perf_counter() - started) * 1000
 
-    #lista di tuple (numero evento, campione picco, tempo picco, ampiezza picco) per ogni picco rilevato
+    # Una tupla contiene: numero evento, campione e tempo del picco, ampiezza.
+    # NeuroKit2 mantiene in ``SCR_Peaks`` anche l'eventuale picco precedente
+    # al primo onset; per quel picco ``SCR_Amplitude`` vale NaN. Non e' un
+    # evento completo picco-onset e non puo' contribuire alle metriche di
+    # ampiezza, quindi viene escluso in modo esplicito.
     detections = [
         (
             event_number,
@@ -64,7 +73,13 @@ def run_neurokit2(
             float(amplitude_us),
         )
         for event_number, (peak_sample, amplitude_us) in enumerate(
-            zip(info["SCR_Peaks"], info["SCR_Amplitude"], strict=True),
+            (
+                (peak_sample, amplitude_us)
+                for peak_sample, amplitude_us in zip(
+                    info["SCR_Peaks"], info["SCR_Amplitude"], strict=True
+                )
+                if np.isfinite(amplitude_us) and amplitude_us > 0
+            ),
             start=1,
         )
     ]
@@ -76,6 +91,10 @@ def run_single_signal(
     signal_id: int,
     output_directory: Path,
     amplitude_min_relative: float,
+    cleaning_method: str = "neurokit",
+    phasic_method: str = "highpass",
+    phasic_cutoff_hz: float = 0.05,
+    peaks_method: str = "neurokit",
 ) -> Path:
     """Esegue la prova completa su un singolo segnale."""
 
@@ -91,6 +110,10 @@ def run_single_signal(
         observed_eda,
         sampling_rate_hz,
         amplitude_min_relative,
+        cleaning_method,
+        phasic_method,
+        phasic_cutoff_hz,
+        peaks_method,
     )
     result_path = save_results(
         output_directory=output_directory,
@@ -104,10 +127,12 @@ def run_single_signal(
         tool_version=version,
         elapsed_ms=elapsed_ms,
         pipeline={
-            "cleaning_method": "neurokit",
-            "phasic_method": "highpass",
-            "peaks_method": "neurokit",
+            "cleaning_method": cleaning_method,
+            "phasic_method": phasic_method,
+            "phasic_cutoff_hz": phasic_cutoff_hz,
+            "peaks_method": peaks_method,
             "amplitude_min_relative": amplitude_min_relative,
+            "missing_amplitude_policy": "exclude_peak",
         },
         events_filename="neurokit2_events.csv",
     )
