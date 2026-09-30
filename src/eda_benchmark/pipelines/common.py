@@ -153,7 +153,11 @@ def save_results(
         },
         "matching": {
             "performed": False,
-            "reason": "La tolleranza temporale non e' ancora stata definita.",
+            "reason": (
+                "Il matching non viene eseguito in questo file; per le "
+                "esecuzioni del benchmark viene calcolato separatamente "
+                "nel database."
+            ),
         },
         "ground_truth": [
             {

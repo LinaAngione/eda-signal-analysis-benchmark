@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
+from uuid import uuid4
 
 
 SRC_DIRECTORY = Path(__file__).resolve().parents[2]
@@ -147,6 +148,61 @@ def _load_signal_ids(database_path: Path, signal_id: int | None) -> list[int]:
     return [int(row[0]) for row in rows]
 
 
+def _validate_sampling_rates(
+    database_path: Path,
+    configurations: list[ToolConfiguration],
+    signal_ids: list[int],
+) -> None:
+    """Verifica che la frequenza dichiarata dal tool coincida con il segnale."""
+
+    placeholders = ", ".join("?" for _ in signal_ids)
+    with closing(connect(database_path)) as connection:
+        rows = connection.execute(
+            f"""
+            SELECT s.id_segnale, ce.frequenza_campionamento_hz
+            FROM segnale_eda AS s
+            JOIN generazione AS g ON g.id_generazione = s.id_generazione
+            JOIN configurazione_edart AS ce
+                ON ce.id_config_edart = g.id_config_edart
+            WHERE s.id_segnale IN ({placeholders})
+            """,
+            signal_ids,
+        ).fetchall()
+    rates_by_signal = {int(row[0]): float(row[1]) for row in rows}
+
+    for configuration in configurations:
+        for signal_id in signal_ids:
+            actual_rate = rates_by_signal[signal_id]
+            if not math.isclose(
+                configuration.sampling_rate_hz,
+                actual_rate,
+                rel_tol=0.0,
+                abs_tol=1e-9,
+            ):
+                raise ValueError(
+                    "Frequenza di campionamento incoerente: "
+                    f"{configuration.tool_code}/{configuration.configuration_name}, "
+                    f"segnale {signal_id}: configurazione tool "
+                    f"{configuration.sampling_rate_hz:g} Hz, "
+                    f"scenario {actual_rate:g} Hz."
+                )
+
+
+def _completed_execution_id(
+    database_path: Path, signal_id: int, configuration_id: int
+) -> int | None:
+    with closing(connect(database_path)) as connection:
+        row = connection.execute(
+            """
+            SELECT id_esecuzione_tool FROM esecuzione_tool
+            WHERE id_segnale = ? AND id_config_tool = ?
+              AND numero_ripetizione = 1 AND stato = 'COMPLETATA'
+            """,
+            (signal_id, configuration_id),
+        ).fetchone()
+    return None if row is None else int(row[0])
+
+
 def _stored_output_path(result_path: Path) -> str:
     resolved = result_path.resolve()
     try:
@@ -277,6 +333,51 @@ def _complete_execution(
         )
 
 
+def _refresh_completed_timing(
+    database_path: Path,
+    execution_id: int,
+    started_at: str,
+    elapsed_ms: float,
+    result_path: Path,
+    detections: list[Detection],
+) -> None:
+    """Aggiorna solo il tempo se gli eventi della nuova analisi coincidono."""
+
+    _validate_detections(detections)
+    if not math.isfinite(elapsed_ms) or elapsed_ms < 0:
+        raise ValueError("Tempo di elaborazione non valido.")
+
+    with closing(connect(database_path)) as connection, connection:
+        stored = connection.execute(
+            """
+            SELECT numero_evento, peak_sample, amplitude_us
+            FROM evento_scr_tool
+            WHERE id_esecuzione_tool = ?
+            ORDER BY numero_evento
+            """,
+            (execution_id,),
+        ).fetchall()
+        measured = [(number, peak, amplitude) for number, peak, _, amplitude in detections]
+        if stored != measured:
+            raise ValueError(
+                "I picchi o le ampiezze Ledalab sono cambiati; "
+                "il tempo esistente e la valutazione sono stati conservati."
+            )
+
+        updated = connection.execute(
+            """
+            UPDATE esecuzione_tool
+            SET data_inizio = ?, data_fine = ?, tempo_esecuzione_ms = ?,
+                percorso_output = ?
+            WHERE id_esecuzione_tool = ? AND stato = 'COMPLETATA'
+            """,
+            (started_at, _utc_now(), elapsed_ms,
+             _stored_output_path(result_path), execution_id),
+        )
+        if updated.rowcount != 1:
+            raise RuntimeError("L'esecuzione completata non e' piu' disponibile.")
+
+
 def _fail_execution(
     database_path: Path,
     execution_id: int,
@@ -385,6 +486,7 @@ def run_benchmark(
     ledalab_directory: Path = DEFAULT_LEDALAB_DIRECTORY,
     matlab_executable: str = "matlab",
     signal_id: int | None = None,
+    refresh_ledalab_timing: bool = False,
 ) -> ExecutionSummary:
     """Esegue tutte le configurazioni richieste sui segnali completati."""
 
@@ -394,6 +496,7 @@ def run_benchmark(
 
     configurations = _load_configurations(database_path, tool_codes)
     signal_ids = _load_signal_ids(database_path, signal_id)
+    _validate_sampling_rates(database_path, configurations, signal_ids)
     total = len(configurations) * len(signal_ids)
     progress = 0
     summary = ExecutionSummary()
@@ -405,13 +508,60 @@ def run_benchmark(
 
         for current_signal_id in signal_ids:
             progress += 1
-            output_directory = (
+            base_output_directory = (
                 output_root
                 / configuration.tool_code.lower()
                 / "database"
                 / configuration.configuration_name
                 / f"signal_{current_signal_id:04d}"
             )
+            completed_id = (
+                _completed_execution_id(
+                    database_path, current_signal_id, configuration.id_config_tool
+                )
+                if refresh_ledalab_timing and configuration.tool_code == "LEDALAB"
+                else None
+            )
+            if completed_id is not None:
+                output_directory = (
+                    base_output_directory / "timing_refresh" / uuid4().hex
+                )
+                started_at = _utc_now()
+                try:
+                    result_path, detections, version_found, elapsed_ms = runner(
+                        database_path,
+                        current_signal_id,
+                        output_directory,
+                        configuration,
+                        ledalab_directory,
+                        matlab_executable,
+                    )
+                    if version_found != configuration.tool_version:
+                        raise RuntimeError(
+                            f"Versione attesa {configuration.tool_version}, "
+                            f"trovata {version_found}."
+                        )
+                    _refresh_completed_timing(
+                        database_path, completed_id, started_at,
+                        elapsed_ms, result_path, detections,
+                    )
+                except Exception as error:
+                    summary = summary.add("failed")
+                    print(
+                        f"[{progress}/{total}] LEDALAB segnale "
+                        f"{current_signal_id}: tempo non aggiornato - {error}",
+                        flush=True,
+                    )
+                    continue
+                summary = summary.add("completed")
+                print(
+                    f"[{progress}/{total}] LEDALAB segnale "
+                    f"{current_signal_id}: tempo aggiornato a {elapsed_ms:.1f} ms.",
+                    flush=True,
+                )
+                continue
+
+            output_directory = base_output_directory
             execution_id, should_run = _begin_execution(
                 database_path,
                 current_signal_id,
@@ -490,6 +640,14 @@ def parse_arguments() -> argparse.Namespace:
         default=DEFAULT_LEDALAB_DIRECTORY,
     )
     parser.add_argument("--matlab", default="matlab")
+    parser.add_argument(
+        "--refresh-ledalab-timing",
+        action="store_true",
+        help=(
+            "Ricalcola il tempo delle esecuzioni Ledalab completate; "
+            "aggiorna il database solo se gli eventi coincidono."
+        ),
+    )
     return parser.parse_args()
 
 
@@ -507,6 +665,7 @@ def main() -> None:
         ledalab_directory=arguments.ledalab_directory,
         matlab_executable=arguments.matlab,
         signal_id=arguments.signal_id,
+        refresh_ledalab_timing=arguments.refresh_ledalab_timing,
     )
     print(
         "Riepilogo: "

@@ -9,6 +9,11 @@ dataset, quindi applica:
 
 La soglia `amplitude_min` e' relativa all'ampiezza massima e puo' essere
 modificata con `--amplitude-min-relative`.
+Il cutoff di pulizia (3 Hz), l'ordine del filtro di pulizia (4) e l'ordine
+del filtro fasico (2) sono i default della versione di NeuroKit2 registrata;
+l'adapter li lascia alla libreria. Il cutoff fasico di 0,05 Hz viene passato
+esplicitamente. La frequenza del tool deve coincidere con quella del segnale:
+il benchmark la verifica prima di avviare le esecuzioni.
 
 ## Esecuzione
 
@@ -25,5 +30,6 @@ Gli output vengono salvati in
 - `comparison_candidates.csv`: ground truth e rilevamenti nello stesso formato;
 - `result.json`: risultati, versione di NeuroKit2, parametri e tempo di esecuzione.
 
-Il confronto non esegue ancora il matching tra gli eventi e non calcola
-metriche.
+Questa prova singola non esegue il matching. Nel benchmark, abbinamenti e
+metriche dei picchi sono calcolati separatamente e salvati nel database con
+tolleranza inclusiva di 0,5 s.

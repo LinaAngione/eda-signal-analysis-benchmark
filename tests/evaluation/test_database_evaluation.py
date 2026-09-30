@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import csv
 import contextlib
 import io
+import os
 import sqlite3
 import sys
 import tempfile
@@ -26,6 +28,10 @@ from eda_benchmark.database.prototype.init_database import (  # noqa: E402
 )
 from eda_benchmark.evaluation.event_matching import (  # noqa: E402
     LIU_HARALICK_STRATEGY,
+)
+from eda_benchmark.evaluation.export_evaluations_csv import (  # noqa: E402
+    EXPORT_COLUMNS,
+    export_evaluations_csv,
 )
 from eda_benchmark.evaluation.run_database_evaluation import (  # noqa: E402
     run_database_evaluation,
@@ -175,6 +181,49 @@ class DatabaseEvaluationTest(unittest.TestCase):
         self.assertAlmostEqual(metrics[3], 2 / 3)
         self.assertEqual(metrics[4], 1.0)
         self.assertEqual(metrics[5], 0.8)
+
+    def test_exports_current_csv_columns_with_signal_id_second(self) -> None:
+        run_database_evaluation(self.database_path)
+        output_path = Path(self.temporary_directory.name) / "valutazioni.csv"
+
+        summary = export_evaluations_csv(self.database_path, output_path)
+
+        with output_path.open(encoding="utf-8-sig", newline="") as handle:
+            exported_rows = list(csv.reader(handle))
+
+        self.assertEqual(tuple(exported_rows[0]), EXPORT_COLUMNS)
+        self.assertEqual(EXPORT_COLUMNS[1], "id_segnale")
+        self.assertEqual(exported_rows[1][1], "1")
+        self.assertEqual(summary.rows, 1)
+        self.assertEqual(summary.columns, 25)
+        self.assertEqual(summary.tool_counts, (("NeuroKit2", 1),))
+
+    def test_export_rejects_database_as_output_without_changing_it(self) -> None:
+        run_database_evaluation(self.database_path)
+        original_bytes = self.database_path.read_bytes()
+
+        with self.assertRaisesRegex(ValueError, "diverso dal database"):
+            export_evaluations_csv(self.database_path, self.database_path)
+
+        self.assertEqual(self.database_path.read_bytes(), original_bytes)
+        with contextlib.closing(self.connect()) as connection:
+            self.assertEqual(
+                connection.execute("PRAGMA integrity_check").fetchone()[0], "ok"
+            )
+
+    def test_export_rejects_hard_link_to_database(self) -> None:
+        run_database_evaluation(self.database_path)
+        alias_path = Path(self.temporary_directory.name) / "alias.csv"
+        try:
+            os.link(self.database_path, alias_path)
+        except OSError as error:
+            self.skipTest(f"Hard link non disponibile: {error}")
+        original_bytes = self.database_path.read_bytes()
+
+        with self.assertRaisesRegex(ValueError, "diverso dal database"):
+            export_evaluations_csv(self.database_path, alias_path)
+
+        self.assertEqual(self.database_path.read_bytes(), original_bytes)
 
 
 if __name__ == "__main__":

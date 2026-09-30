@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -23,6 +24,11 @@ from eda_benchmark.database.main.validate_tool_database import (  # noqa: E402
 )
 from eda_benchmark.database.prototype.init_database import (  # noqa: E402
     initialize_database,
+)
+from eda_benchmark.pipelines.run_tool_benchmark import (  # noqa: E402
+    _refresh_completed_timing,
+    TOOL_RUNNERS,
+    run_benchmark,
 )
 
 
@@ -259,6 +265,140 @@ class ToolDatabaseTest(unittest.TestCase):
         self.assertEqual(result["tool"], 2)
         self.assertEqual(result["eventi_tool"], 2)
         self.assertEqual(result["abbinamenti"], 1)
+
+    def test_timing_refresh_preserves_events_and_matches(self) -> None:
+        execution_id, evaluation_id, match_id = self.insert_example()
+        result_path = Path(self.temporary_directory.name) / "new_result.json"
+        _refresh_completed_timing(
+            self.database_path,
+            execution_id,
+            "2026-09-28T12:00:00+00:00",
+            12.5,
+            result_path,
+            [(1, 21, 21 / 32, 0.6), (2, 50, 50 / 32, 0.3)],
+        )
+        with contextlib.closing(self.connect()) as connection:
+            time_ms = connection.execute(
+                "SELECT tempo_esecuzione_ms FROM esecuzione_tool "
+                "WHERE id_esecuzione_tool = ?", (execution_id,)
+            ).fetchone()[0]
+            events = connection.execute(
+                "SELECT COUNT(*) FROM evento_scr_tool "
+                "WHERE id_esecuzione_tool = ?", (execution_id,)
+            ).fetchone()[0]
+            matches = connection.execute(
+                "SELECT id_abbinamento FROM abbinamento_evento "
+                "WHERE id_valutazione = ?", (evaluation_id,)
+            ).fetchall()
+        self.assertEqual(time_ms, 12.5)
+        self.assertEqual(events, 2)
+        self.assertEqual(matches, [(match_id,)])
+
+    def test_timing_refresh_rejects_changed_detections(self) -> None:
+        execution_id, _, _ = self.insert_example()
+        with self.assertRaisesRegex(ValueError, "sono cambiati"):
+            _refresh_completed_timing(
+                self.database_path,
+                execution_id,
+                "2026-09-28T12:00:00+00:00",
+                12.5,
+                Path(self.temporary_directory.name) / "new_result.json",
+                [(1, 22, 22 / 32, 0.6), (2, 50, 50 / 32, 0.3)],
+            )
+        with contextlib.closing(self.connect()) as connection:
+            time_ms = connection.execute(
+                "SELECT tempo_esecuzione_ms FROM esecuzione_tool "
+                "WHERE id_esecuzione_tool = ?", (execution_id,)
+            ).fetchone()[0]
+        self.assertEqual(time_ms, 10)
+
+    def test_benchmark_refreshes_completed_ledalab_execution(self) -> None:
+        execution_id, evaluation_id, match_id = self.insert_example()
+        with contextlib.closing(self.connect()) as connection, connection:
+            ledalab_id = connection.execute(
+                "SELECT id_tool FROM tool_eda WHERE codice_tool = 'LEDALAB'"
+            ).fetchone()[0]
+            connection.execute(
+                "UPDATE configurazione_tool SET id_tool = ? WHERE id_config_tool = "
+                "(SELECT id_config_tool FROM esecuzione_tool "
+                "WHERE id_esecuzione_tool = ?)",
+                (ledalab_id, execution_id),
+            )
+
+        def fake_runner(database_path, signal_id, output_directory,
+                        configuration, ledalab_directory, matlab_executable):
+            output_directory.mkdir(parents=True)
+            result_path = output_directory / "result.json"
+            result_path.write_text("{}", encoding="utf-8")
+            return (
+                result_path,
+                [(1, 21, 21 / 32, 0.6), (2, 50, 50 / 32, 0.3)],
+                "test",
+                12.5,
+            )
+
+        with patch.dict(TOOL_RUNNERS, {"LEDALAB": fake_runner}):
+            with contextlib.redirect_stdout(io.StringIO()):
+                summary = run_benchmark(
+                    self.database_path,
+                    ("LEDALAB",),
+                    Path(self.temporary_directory.name) / "outputs",
+                    signal_id=1,
+                    refresh_ledalab_timing=True,
+                )
+
+        with contextlib.closing(self.connect()) as connection:
+            execution = connection.execute(
+                "SELECT tempo_esecuzione_ms, percorso_output FROM "
+                "esecuzione_tool WHERE id_esecuzione_tool = ?",
+                (execution_id,),
+            ).fetchone()
+            matches = connection.execute(
+                "SELECT id_abbinamento FROM abbinamento_evento "
+                "WHERE id_valutazione = ?", (evaluation_id,)
+            ).fetchall()
+        self.assertEqual(summary.completed, 1)
+        self.assertEqual(execution[0], 12.5)
+        self.assertTrue(Path(execution[1]).is_file())
+        self.assertEqual(matches, [(match_id,)])
+
+    def test_benchmark_rejects_sampling_rate_mismatch_before_running(self) -> None:
+        execution_id, evaluation_id, match_id = self.insert_example()
+        with contextlib.closing(self.connect()) as connection, connection:
+            connection.execute(
+                """
+                UPDATE configurazione_tool
+                SET frequenza_campionamento_hz = 64
+                WHERE id_config_tool = (
+                    SELECT id_config_tool FROM esecuzione_tool
+                    WHERE id_esecuzione_tool = ?
+                )
+                """,
+                (execution_id,),
+            )
+
+        with self.assertRaisesRegex(
+            ValueError,
+            r"segnale 1: configurazione tool 64 Hz, scenario 32 Hz",
+        ):
+            run_benchmark(
+                self.database_path,
+                ("NEUROKIT2",),
+                Path(self.temporary_directory.name) / "outputs",
+                signal_id=1,
+            )
+
+        with contextlib.closing(self.connect()) as connection:
+            execution = connection.execute(
+                "SELECT stato, tempo_esecuzione_ms FROM esecuzione_tool "
+                "WHERE id_esecuzione_tool = ?", (execution_id,)
+            ).fetchone()
+            matches = connection.execute(
+                "SELECT id_abbinamento FROM abbinamento_evento "
+                "WHERE id_valutazione = ?", (evaluation_id,)
+            ).fetchall()
+        self.assertEqual(execution, ("COMPLETATA", 10))
+        self.assertEqual(matches, [(match_id,)])
 
 
 if __name__ == "__main__":

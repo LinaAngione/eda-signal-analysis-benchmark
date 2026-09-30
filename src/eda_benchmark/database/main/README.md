@@ -63,10 +63,13 @@ python src/eda_benchmark/database/main/init_tool_database.py
 python src/eda_benchmark/database/main/insert_tool_configurations.py
 python src/eda_benchmark/database/main/insert_evaluation_configuration.py
 python src/eda_benchmark/evaluation/run_database_evaluation.py
+python src/eda_benchmark/evaluation/export_evaluations_csv.py
 python src/eda_benchmark/database/main/validate_tool_database.py
 ```
 
 I comandi accettano `--database` per indicare un file SQLite diverso.
+L'esportatore accetta inoltre `--output` per scegliere il percorso del CSV.
+Il percorso di output non puo' identificare il file SQLite del database.
 L'inizializzazione, l'inserimento delle configurazioni e la valutazione sono
 idempotenti e conservano le quattro tabelle e tutte le righe del dataset
 sintetico.

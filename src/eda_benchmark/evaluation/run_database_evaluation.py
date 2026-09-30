@@ -13,15 +13,15 @@ SRC_DIRECTORY = Path(__file__).resolve().parents[2]
 if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
 
-from eda_benchmark.database.main.init_tool_database import (  # noqa: E402
+from eda_benchmark.database.main.init_tool_database import ( 
     DEFAULT_DATABASE_PATH,
     connect,
 )
-from eda_benchmark.database.main.insert_evaluation_configuration import (  # noqa: E402
+from eda_benchmark.database.main.insert_evaluation_configuration import ( 
     DEFAULT_EVALUATION_NAME,
     insert_evaluation_configuration,
 )
-from eda_benchmark.evaluation.event_matching import (  # noqa: E402
+from eda_benchmark.evaluation.event_matching import ( 
     LIU_HARALICK_STRATEGY,
     match_events_one_to_one,
     tolerance_seconds_to_samples,

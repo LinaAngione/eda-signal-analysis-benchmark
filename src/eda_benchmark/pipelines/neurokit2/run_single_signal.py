@@ -115,6 +115,28 @@ def run_single_signal(
         phasic_cutoff_hz,
         peaks_method,
     )
+    pipeline = {
+        "cleaning_method": cleaning_method,
+        "phasic_method": phasic_method,
+        "phasic_cutoff_hz": phasic_cutoff_hz,
+        "peaks_method": peaks_method,
+        "amplitude_min_relative": amplitude_min_relative,
+        "missing_amplitude_policy": "exclude_peak",
+        "timing_scope": "signal_processing_only",
+    }
+    # Questi valori descrivono i default della versione usata nel benchmark;
+    # l'adapter non li passa come argomenti a NeuroKit2.
+    if version == "0.2.13" and cleaning_method == "neurokit":
+        pipeline["cleaning_filter_defaults"] = {
+            "cutoff_hz": 3.0,
+            "order": 4,
+            "source": "neurokit2_default",
+        }
+    if version == "0.2.13" and phasic_method == "highpass":
+        pipeline["phasic_filter_defaults"] = {
+            "order": 2,
+            "source": "neurokit2_default",
+        }
     result_path = save_results(
         output_directory=output_directory,
         signal_id=signal_id,
@@ -126,14 +148,7 @@ def run_single_signal(
         tool_name="NeuroKit2",
         tool_version=version,
         elapsed_ms=elapsed_ms,
-        pipeline={
-            "cleaning_method": cleaning_method,
-            "phasic_method": phasic_method,
-            "phasic_cutoff_hz": phasic_cutoff_hz,
-            "peaks_method": peaks_method,
-            "amplitude_min_relative": amplitude_min_relative,
-            "missing_amplitude_policy": "exclude_peak",
-        },
+        pipeline=pipeline,
         events_filename="neurokit2_events.csv",
     )
 

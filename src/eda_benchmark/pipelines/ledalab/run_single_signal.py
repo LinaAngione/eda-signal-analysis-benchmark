@@ -2,11 +2,11 @@
 
 import argparse
 import csv
+import math
 import re
 import shutil
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 import numpy as np
@@ -79,7 +79,7 @@ def run_ledalab(
     matlab_executable: str,
     amplitude_min_us: float,
 ) -> tuple[str, float, str]:
-    """Avvia Ledalab tramite MATLAB e restituisce versione, durata e log."""
+    """Avvia Ledalab e legge dal log il tempo della sola elaborazione."""
 
     ledalab_directory = ledalab_directory.resolve()
     if not (ledalab_directory / "Ledalab.m").is_file():
@@ -97,7 +97,6 @@ def run_ledalab(
         f"{amplitude_min_us:.17g});"
     )
 
-    started = time.perf_counter()
     completed = subprocess.run(
         [find_matlab(matlab_executable), "-batch", matlab_command],
         cwd=output_path.parent,
@@ -107,7 +106,6 @@ def run_ledalab(
         errors="replace",
         check=False,
     )
-    elapsed_ms = (time.perf_counter() - started) * 1000
     execution_log = "\n".join(
         part.strip() for part in (completed.stdout, completed.stderr) if part.strip()
     )
@@ -121,7 +119,17 @@ def run_ledalab(
     if version_match is None:
         raise RuntimeError("Versione Ledalab non trovata nel log.")
 
-    return version_match.group(1).strip(), elapsed_ms, execution_log
+    processing_match = re.search(r"LEDALAB_PROCESSING_MS=([^\r\n]+)", execution_log)
+    if processing_match is None:
+        raise RuntimeError("Tempo di elaborazione Ledalab non trovato nel log.")
+    try:
+        processing_ms = float(processing_match.group(1).strip())
+    except ValueError as error:
+        raise RuntimeError("Tempo di elaborazione Ledalab non valido.") from error
+    if not math.isfinite(processing_ms) or processing_ms < 0:
+        raise RuntimeError("Tempo di elaborazione Ledalab non valido.")
+
+    return version_match.group(1).strip(), processing_ms, execution_log
 
 
 def read_detections(
@@ -187,7 +195,11 @@ def run_single_signal(
         tool_name="Ledalab",
         tool_version=version,
         elapsed_ms=elapsed_ms,
-        pipeline={"algorithm": "TTP", "amplitude_min_us": amplitude_min_us},
+        pipeline={
+            "algorithm": "TTP",
+            "amplitude_min_us": amplitude_min_us,
+            "timing_scope": "signal_processing_only",
+        },
     )
 
     print(

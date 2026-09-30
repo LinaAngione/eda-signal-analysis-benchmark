@@ -24,9 +24,16 @@ if isempty(leda2) || ~isfield(leda2, 'trough2peakAnalysis')
     error('Ledalab non ha prodotto i risultati trough-to-peak.');
 end
 
+% L'importazione di Ledalab esegue gia' refresh_data, che smussa il
+% segnale e rileva i picchi. Ripetiamo queste operazioni sui dati gia'
+% caricati per misurare soltanto l'elaborazione, senza avvio MATLAB,
+% caricamento del file o esportazione.
+processing_timer = tic;
+refresh_data(0);
 ttp = leda2.trough2peakAnalysis;
 valid = isfinite(ttp.peaktime_idx) & isfinite(ttp.peaktime) ...
     & isfinite(ttp.amp) & ttp.amp >= amplitude_min_us;
+processing_ms = toc(processing_timer) * 1000;
 
 peak_sample = int64(ttp.peaktime_idx(valid) - 1);
 peak_time_s = ttp.peaktime(valid);
@@ -41,4 +48,5 @@ results = table(peak_sample(:), peak_time_s(:), amplitude_us(:), ...
 writetable(results, output_file);
 
 fprintf('LEDALAB_VERSION=%s\n', leda2.intern.versiontxt);
+fprintf('LEDALAB_PROCESSING_MS=%.17g\n', processing_ms);
 end

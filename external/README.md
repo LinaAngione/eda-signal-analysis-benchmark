@@ -17,14 +17,13 @@ EDArt in research, cite the paper specified in the Zenodo record.
 
 ## Ledalab
 
-Clone the official repository:
-
-```powershell
-git clone https://github.com/ledalab/ledalab.git external/ledalab
-```
-
-The main MATLAB entry point should then be available as
-`external/ledalab/Ledalab.m`.
+The default pipeline is configured for Ledalab 3.49. Place its MATLAB files
+so that the entry point is available at
+`external/ledalab-349/ledalab-349/Ledalab.m` (relative to the project root).
+The inner `ledalab-349` directory must contain `Ledalab.m` and the other
+Ledalab files. If your installation uses a different directory, pass the
+directory containing `Ledalab.m` with `--ledalab-directory` to the Ledalab
+pipeline or benchmark command.
 
 ## SparsEDA
 

@@ -36,6 +36,10 @@ all completed signals and persisted in SQLite with:
 python src/eda_benchmark/pipelines/run_tool_benchmark.py
 ```
 
+Before running any tool, the benchmark checks that each tool configuration's
+sampling rate matches the sampling rate stored for the selected signals. A
+mismatch stops the run; it does not resample the signal.
+
 ## Event matching method
 
 Detected SCR peaks are associated with ground-truth peaks using the optimal
@@ -65,6 +69,33 @@ completed tool executions with:
 ```powershell
 python src/eda_benchmark/evaluation/run_database_evaluation.py
 ```
+
+The per-signal evaluation metrics can then be exported to CSV with:
+
+```powershell
+python src/eda_benchmark/evaluation/export_evaluations_csv.py
+```
+
+The exporter also accepts `--database` and `--output` to select different
+input and output paths. It rejects an output path that identifies the SQLite
+database itself.
+
+`tempo_esecuzione_ms` measures signal-processing work for NeuroKit2
+(`eda_clean`, `eda_phasic`, `eda_peaks`) and Ledalab (internal smoothing,
+TTP peak detection, amplitude threshold). Ledalab measures that work inside
+MATLAB on a signal already loaded in memory. Results recorded before this
+timing change still include MATLAB startup and must be rerun before comparing
+execution times between the two tools.
+
+To refresh completed Ledalab times while preserving existing event matches,
+run:
+
+```powershell
+python src/eda_benchmark/pipelines/run_tool_benchmark.py --tool ledalab --refresh-ledalab-timing
+```
+
+The database time is updated only when the new peak positions and amplitudes
+match the stored detections.
 
 ## Peak evaluation metrics
 

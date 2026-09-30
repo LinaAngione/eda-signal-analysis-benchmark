@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from contextlib import closing
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 
@@ -18,6 +19,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "src"))
 from eda_benchmark.pipelines.common import load_signal, save_results  # noqa: E402
 from eda_benchmark.pipelines.ledalab.run_single_signal import (  # noqa: E402
     read_detections,
+    run_ledalab,
     write_ledalab_input,
 )
 
@@ -120,6 +122,62 @@ class LedalabSingleSignalTest(unittest.TestCase):
         self.assertEqual(detections, [(1, 2, 1.0, 0.3)])
         self.assertEqual(result["tool"]["version"], "3.49")
         self.assertEqual(result["tool"]["execution_time_ms"], 12.5)
+
+    def test_reads_processing_time_from_matlab_output(self) -> None:
+        ledalab_directory = self.dataset_directory / "ledalab"
+        ledalab_directory.mkdir()
+        (ledalab_directory / "Ledalab.m").touch()
+        input_path = self.dataset_directory / "input.txt"
+        input_path.touch()
+        output_path = self.dataset_directory / "events.csv"
+        output_path.write_text("peak_sample,peak_time_s,amplitude_us\n", encoding="utf-8")
+
+        completed = type("Completed", (), {
+            "returncode": 0,
+            "stdout": "LEDALAB_VERSION=V3.4.9\nLEDALAB_PROCESSING_MS=12.5\n",
+            "stderr": "",
+        })()
+        with patch(
+            "eda_benchmark.pipelines.ledalab.run_single_signal.find_matlab",
+            return_value="matlab",
+        ), patch(
+            "eda_benchmark.pipelines.ledalab.run_single_signal.subprocess.run",
+            return_value=completed,
+        ):
+            version, processing_ms, log = run_ledalab(
+                input_path, output_path, ledalab_directory, "matlab", 0.01
+            )
+
+        self.assertEqual(version, "V3.4.9")
+        self.assertEqual(processing_ms, 12.5)
+        self.assertIn("LEDALAB_PROCESSING_MS=12.5", log)
+
+    def test_rejects_missing_processing_time_in_matlab_output(self) -> None:
+        ledalab_directory = self.dataset_directory / "ledalab"
+        ledalab_directory.mkdir()
+        (ledalab_directory / "Ledalab.m").touch()
+        output_path = self.dataset_directory / "events.csv"
+        output_path.touch()
+        completed = type("Completed", (), {
+            "returncode": 0,
+            "stdout": "LEDALAB_VERSION=V3.4.9\n",
+            "stderr": "",
+        })()
+        with patch(
+            "eda_benchmark.pipelines.ledalab.run_single_signal.find_matlab",
+            return_value="matlab",
+        ), patch(
+            "eda_benchmark.pipelines.ledalab.run_single_signal.subprocess.run",
+            return_value=completed,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "Tempo di elaborazione"):
+                run_ledalab(
+                    self.dataset_directory / "input.txt",
+                    output_path,
+                    ledalab_directory,
+                    "matlab",
+                    0.01,
+                )
 
 
 if __name__ == "__main__":
