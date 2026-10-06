@@ -40,6 +40,20 @@ Before running any tool, the benchmark checks that each tool configuration's
 sampling rate matches the sampling rate stored for the selected signals. A
 mismatch stops the run; it does not resample the signal.
 
+## Ampiezze native e soglie della prima sperimentazione
+
+La prima analisi delle ampiezze conserva e confronta le definizioni native:
+`SCR_Amplitude` per NeuroKit2, `trough2peakAnalysis.amp` per Ledalab TTP e
+`analysis.amp` per Ledalab CDA. Nei risultati vengono dichiarate le rispettive
+definizioni e l'ampiezza teorica EDArt usata come riferimento. Un confronto con
+ampiezze armonizzate e' una possibile fase successiva separata.
+
+Le soglie mantengono i default delle versioni installate: `amplitude_min=0.1`
+in NeuroKit2 0.2.13, relativo all'ampiezza massima nel segnale, e `0.01 uS` in Ledalab
+3.49, corrispondente al preset di esportazione `leda2.set.export.SCRmin` per
+TTP e CDA. Quest'ultimo e' un filtro sugli eventi esportati, distinto dalle
+soglie interne dell'analisi Ledalab.
+
 ## Event matching method
 
 Detected SCR peaks are associated with ground-truth peaks using the optimal
@@ -79,6 +93,62 @@ python src/eda_benchmark/evaluation/export_evaluations_csv.py
 The exporter also accepts `--database` and `--output` to select different
 input and output paths. It rejects an output path that identifies the SQLite
 database itself.
+
+L'esportazione corrente, aggiornata il 5 ottobre 2026, contiene 300 righe:
+100 per NeuroKit2 (`id_config_tool=1`), 100 per Ledalab TTP (`2`) e 100 per
+Ledalab CDA (`3`). Il campo `nome_tool` vale Ledalab per entrambe le sue
+configurazioni; per distinguerle si usa `id_config_tool`.
+
+## Bland-Altman dei conteggi SCR
+
+Per confrontare il numero di eventi SCR rilevati da ogni configurazione con
+quello della ground truth sullo stesso segnale, installare le dipendenze dei
+grafici ed eseguire:
+
+```powershell
+python -m pip install -r requirements-plotting.txt
+python src/eda_benchmark/evaluation/plot_bland_altman.py
+```
+
+Lo script legge le valutazioni gia' presenti nel database senza modificarle e
+salva un PNG per configurazione in `results/figures/bland_altman/`. Accetta
+`--database`, `--output-directory` e `--evaluation-name` per scegliere dati e
+destinazione. Ogni punto rappresenta un segnale: l'asse X e' la media dei due
+conteggi, l'asse Y e' `numero_eventi_tool - numero_eventi_gt`. Le linee sono
+la differenza media e i limiti di concordanza (media +/- 1,96 deviazioni
+standard delle differenze). Un valore positivo indica che il tool rileva piu'
+eventi della ground truth. Il diagramma dei conteggi non mostra quali singoli
+eventi siano stati abbinati correttamente: per quello servono precision, recall
+e F1. I limiti sono descrittivi: prima di interpretarli come limiti di
+concordanza generali, controllare se la dispersione delle differenze cresce
+con il numero di eventi e considerare che qui sono raggruppati scenari diversi.
+
+Le ampiezze non sono incluse nel diagramma dei conteggi. La prima analisi delle
+ampiezze confronta gli output nativi di ciascun tool, dichiarando le rispettive
+definizioni e il riferimento teorico EDArt. Un'eventuale armonizzazione delle
+ampiezze costituisce una successiva analisi separata.
+
+## Heatmap F1 e PPV per scenario e configurazione
+
+Per confrontare F1 e valore predittivo positivo (PPV, o precisione) dei tool
+nei diversi scenari, eseguire:
+
+```powershell
+python src/eda_benchmark/evaluation/plot_f1_heatmap.py
+```
+
+Lo script rilegge il database a ogni avvio e rileva automaticamente le
+configurazioni dei tool e gli scenari registrati. Genera una heatmap per F1 e
+una per PPV, entrambe basate sulla media dei valori per segnale. Le celle
+riportano il numero di valori definiti; per il PPV, quando non ci sono
+rilevazioni positive il valore non è definito e viene escluso dalla media.
+Ogni metrica ha un CSV riepilogativo con conteggi, media, mediana e deviazione
+standard. Configurazioni e scenari senza valutazioni restano visibili con celle
+vuote.
+
+I file vengono salvati in `results/figures/f1_heatmap/`. Per scegliere un
+database, una cartella di output o una diversa configurazione di valutazione,
+usare `--database`, `--output-directory` e `--evaluation-name`.
 
 `tempo_esecuzione_ms` measures signal-processing work for NeuroKit2
 (`eda_clean`, `eda_phasic`, `eda_peaks`) and Ledalab (internal smoothing,

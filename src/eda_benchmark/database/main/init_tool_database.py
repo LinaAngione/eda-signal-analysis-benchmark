@@ -341,11 +341,14 @@ JOIN configurazione_edart AS ce
 JOIN evento_scr_gt AS gt ON gt.id_evento_gt = a.id_evento_gt
 JOIN evento_scr_tool AS et ON et.id_evento_tool = a.id_evento_tool;
 
-CREATE VIEW IF NOT EXISTS vista_metriche_valutazione AS
+DROP VIEW IF EXISTS vista_metriche_valutazione;
+
+CREATE VIEW vista_metriche_valutazione AS
 WITH conteggi AS (
     SELECT
         v.id_valutazione,
         v.id_esecuzione_tool,
+        e.id_config_tool,
         v.id_config_valutazione,
         e.id_segnale,
         (
@@ -383,6 +386,7 @@ errori AS (
 SELECT
     c.id_valutazione,
     c.id_esecuzione_tool,
+    c.id_config_tool,
     c.id_config_valutazione,
     c.id_segnale,
     c.numero_eventi_gt,

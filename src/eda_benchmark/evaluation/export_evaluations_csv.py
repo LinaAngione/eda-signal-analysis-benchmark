@@ -170,6 +170,7 @@ def parse_arguments() -> argparse.Namespace:
     return parser.parse_args()
 
 
+
 if __name__ == "__main__":
     arguments = parse_arguments()
     summary = export_evaluations_csv(arguments.database, arguments.output)
