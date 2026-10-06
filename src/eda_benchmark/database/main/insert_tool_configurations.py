@@ -134,6 +134,52 @@ def tool_configurations(matlab_executable: str = "matlab") -> tuple[dict[str, An
                 "soglia di esportazione predefinita pari a 0.01 uS."
             ),
         },
+        {
+            "codice_tool": "LEDALAB",
+            "nome_configurazione": "LEDALAB_CDA_AMPABS_0_01_US_OPT2",
+            "versione_tool": "V3.4.9",
+            "algoritmo": "CDA",
+            "frequenza_campionamento_hz": SAMPLING_RATE_HZ,
+            "campo_picco": "analysis.peakTime",
+            "campo_ampiezza": "analysis.amp",
+            "parametri_json": {
+                "input_component": "observed_eda",
+                "input_format": "text_time_conductance",
+                "analysis_method": "CDA",
+                "explicit_filter": None,
+                "downsampling_factor": 1,
+                "explicit_smoothing": None,
+                "optimize_initial_values": 2,
+                "default_tau_s": [1.0, 3.75],
+                "driver_smoothing_window_s": 0.2,
+                "tonic_grid_size_s": 10.0,
+                "internal_preanalysis": {
+                    "max_samples": 3000,
+                    "minimum_sampling_rate_hz": 4.0,
+                    "final_analysis_at_full_resolution": True,
+                },
+                "amplitude_min_us": 0.01,
+                "amplitude_threshold_stage": "post_decomposition",
+                "peak_semantics": "reconvolved_scr_peak",
+                "excluded_peak_field": "analysis.impulsePeakTime",
+                "duplicate_peak_policy": "keep_largest_amplitude_per_sample",
+                "source_indexing": "time_in_seconds",
+                "stored_indexing": "zero_based",
+            },
+            "ambiente_json": common_environment
+            | {
+                "execution_mode": "matlab_batch",
+                "matlab_release": _matlab_release(matlab_executable),
+                "python_orchestrator_version": platform.python_version(),
+                "adapter": "run_ledalab_cda.m",
+            },
+            "note": (
+                "CDA con ottimizzazione Ledalab predefinita su 2 valori "
+                "iniziali. Il matching usa il picco della SCR ricostruita "
+                "(analysis.peakTime), non il picco del driver. Soglia di "
+                "ampiezza pari a 0.01 uS."
+            ),
+        },
     )
 
 
@@ -169,7 +215,7 @@ def insert_tool_configurations(
     database_path: Path,
     matlab_executable: str = "matlab",
 ) -> tuple[int, int]:
-    """Inserisce le due configurazioni senza duplicarle o sovrascriverle."""
+    """Inserisce le configurazioni senza duplicarle o sovrascriverle."""
 
     database_path = database_path.resolve()
     if not database_path.is_file():

@@ -29,8 +29,9 @@ out of the comparison for now. The additive SQLite schema and its validation
 instructions are documented in
 [`src/eda_benchmark/database/main/README.md`](src/eda_benchmark/database/main/README.md).
 
-After registering the tool configurations, both pipelines can be executed on
-all completed signals and persisted in SQLite with:
+After registering the tool configurations, NeuroKit2 and both Ledalab
+configurations (TTP and CDA) can be executed on all completed signals and
+persisted in SQLite with:
 
 ```powershell
 python src/eda_benchmark/pipelines/run_tool_benchmark.py
@@ -151,11 +152,20 @@ database, una cartella di output o una diversa configurazione di valutazione,
 usare `--database`, `--output-directory` e `--evaluation-name`.
 
 `tempo_esecuzione_ms` measures signal-processing work for NeuroKit2
-(`eda_clean`, `eda_phasic`, `eda_peaks`) and Ledalab (internal smoothing,
-TTP peak detection, amplitude threshold). Ledalab measures that work inside
-MATLAB on a signal already loaded in memory. Results recorded before this
-timing change still include MATLAB startup and must be rerun before comparing
-execution times between the two tools.
+(`eda_clean`, `eda_phasic`, `eda_peaks`) and Ledalab. TTP includes internal
+smoothing, peak detection and the amplitude threshold; CDA includes
+decomposition, reconstruction of individual SCRs, peak extraction and the
+amplitude threshold. Ledalab measures that work inside MATLAB on a signal
+already loaded in memory. Results recorded before this timing change still
+include MATLAB startup and must be rerun before comparing execution times.
+
+Ledalab CDA stores `analysis.peakTime`, the peak of the reconstructed SCR, and
+`analysis.amp`. It does not use the phasic-driver peak for matching. The batch
+runner for missing CDA executions is:
+
+```powershell
+python src/eda_benchmark/pipelines/ledalab/run_cda_database.py
+```
 
 To refresh completed Ledalab times while preserving existing event matches,
 run:

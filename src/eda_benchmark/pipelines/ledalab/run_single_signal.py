@@ -1,4 +1,4 @@
-"""Esegue una prova semplice di Ledalab TTP su un segnale del database."""
+"""Esegue Ledalab TTP o CDA su un segnale del database."""
 
 import argparse
 import csv
@@ -30,7 +30,11 @@ DEFAULT_LEDALAB_DIRECTORY = (
 DEFAULT_OUTPUT_ROOT = (
     PROJECT_ROOT / "results" / "tool_outputs" / "ledalab" / "single_signal"
 )
-MATLAB_HELPER_PATH = Path(__file__).with_name("run_ledalab_ttp.m")
+MATLAB_HELPER_PATHS = {
+    "TTP": Path(__file__).with_name("run_ledalab_ttp.m"),
+    "CDA": Path(__file__).with_name("run_ledalab_cda.m"),
+}
+MATLAB_CDA_BATCH_HELPER_PATH = Path(__file__).with_name("run_ledalab_cda_batch.m")
 
 
 def write_ledalab_input(
@@ -78,23 +82,42 @@ def run_ledalab(
     ledalab_directory: Path,
     matlab_executable: str,
     amplitude_min_us: float,
+    algorithm: str = "TTP",
+    optimize_initial_values: int = 2,
 ) -> tuple[str, float, str]:
     """Avvia Ledalab e legge dal log il tempo della sola elaborazione."""
 
+    algorithm = algorithm.upper()
+    if algorithm not in MATLAB_HELPER_PATHS:
+        raise ValueError(f"Algoritmo Ledalab non supportato: {algorithm}.")
+    helper_path = MATLAB_HELPER_PATHS[algorithm]
     ledalab_directory = ledalab_directory.resolve()
     if not (ledalab_directory / "Ledalab.m").is_file():
         raise FileNotFoundError(f"Ledalab.m non trovato in {ledalab_directory}.")
-    if not MATLAB_HELPER_PATH.is_file():
-        raise FileNotFoundError(f"Helper MATLAB non trovato: {MATLAB_HELPER_PATH}")
+    if not helper_path.is_file():
+        raise FileNotFoundError(f"Helper MATLAB non trovato: {helper_path}")
     if amplitude_min_us < 0 or not np.isfinite(amplitude_min_us):
         raise ValueError("La soglia di ampiezza deve essere finita e non negativa.")
+    if (
+        isinstance(optimize_initial_values, bool)
+        or not isinstance(optimize_initial_values, int)
+        or optimize_initial_values < 0
+    ):
+        raise ValueError(
+            "Il numero di valori iniziali CDA deve essere un intero non negativo."
+        )
 
-    matlab_command = (
-        f"addpath('{matlab_quote(MATLAB_HELPER_PATH.parent)}'); "
-        f"run_ledalab_ttp('{matlab_quote(input_path)}', "
+    helper_arguments = (
+        f"'{matlab_quote(input_path)}', "
         f"'{matlab_quote(output_path)}', "
         f"'{matlab_quote(ledalab_directory)}', "
-        f"{amplitude_min_us:.17g});"
+        f"{amplitude_min_us:.17g}"
+    )
+    if algorithm == "CDA":
+        helper_arguments += f", {optimize_initial_values}"
+    matlab_command = (
+        f"addpath('{matlab_quote(helper_path.parent)}'); "
+        f"{helper_path.stem}({helper_arguments});"
     )
 
     completed = subprocess.run(
@@ -132,6 +155,62 @@ def run_ledalab(
     return version_match.group(1).strip(), processing_ms, execution_log
 
 
+def run_ledalab_cda_batch(
+    manifest_path: Path,
+    summary_path: Path,
+    ledalab_directory: Path,
+    matlab_executable: str,
+    amplitude_min_us: float,
+    optimize_initial_values: int,
+) -> str:
+    """Esegue piu' analisi CDA in una singola sessione MATLAB."""
+
+    ledalab_directory = ledalab_directory.resolve()
+    if not (ledalab_directory / "Ledalab.m").is_file():
+        raise FileNotFoundError(f"Ledalab.m non trovato in {ledalab_directory}.")
+    if not MATLAB_CDA_BATCH_HELPER_PATH.is_file():
+        raise FileNotFoundError(
+            f"Helper MATLAB non trovato: {MATLAB_CDA_BATCH_HELPER_PATH}"
+        )
+    if amplitude_min_us < 0 or not np.isfinite(amplitude_min_us):
+        raise ValueError("La soglia di ampiezza deve essere finita e non negativa.")
+    if (
+        isinstance(optimize_initial_values, bool)
+        or not isinstance(optimize_initial_values, int)
+        or optimize_initial_values < 0
+    ):
+        raise ValueError(
+            "Il numero di valori iniziali CDA deve essere un intero non negativo."
+        )
+
+    matlab_command = (
+        f"addpath('{matlab_quote(MATLAB_CDA_BATCH_HELPER_PATH.parent)}'); "
+        f"run_ledalab_cda_batch('{matlab_quote(manifest_path)}', "
+        f"'{matlab_quote(summary_path)}', "
+        f"'{matlab_quote(ledalab_directory)}', "
+        f"{amplitude_min_us:.17g}, {optimize_initial_values});"
+    )
+    completed = subprocess.run(
+        [find_matlab(matlab_executable), "-batch", matlab_command],
+        cwd=summary_path.parent,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    execution_log = "\n".join(
+        part.strip() for part in (completed.stdout, completed.stderr) if part.strip()
+    )
+    if completed.returncode != 0:
+        raise RuntimeError(
+            f"Ledalab CDA batch non ha completato l'analisi.\n{execution_log}"
+        )
+    if not summary_path.is_file():
+        raise RuntimeError(f"Ledalab CDA batch non ha creato {summary_path}.")
+    return execution_log
+
+
 def read_detections(
     output_path: Path,
 ) -> list[tuple[int, int, float, float]]:
@@ -160,12 +239,17 @@ def run_single_signal(
     ledalab_directory: Path,
     matlab_executable: str,
     amplitude_min_us: float,
+    algorithm: str = "TTP",
+    optimize_initial_values: int = 2,
 ) -> Path:
     """Esegue la prova completa su un singolo segnale."""
 
+    algorithm = algorithm.upper()
+    if algorithm not in MATLAB_HELPER_PATHS:
+        raise ValueError(f"Algoritmo Ledalab non supportato: {algorithm}.")
     output_directory.mkdir(parents=True, exist_ok=True)
     input_path = output_directory / "ledalab_input.txt"
-    events_path = output_directory / "ledalab_ttp.csv"
+    events_path = output_directory / f"ledalab_{algorithm.lower()}.csv"
 
     observed_eda, sampling_rate_hz, scenario_code, ground_truth = load_signal(
         database_path,
@@ -178,6 +262,8 @@ def run_single_signal(
         ledalab_directory,
         matlab_executable,
         amplitude_min_us,
+        algorithm,
+        optimize_initial_values,
     )
     (output_directory / "matlab_ledalab.log").write_text(
         execution_log + "\n",
@@ -191,20 +277,30 @@ def run_single_signal(
         sampling_rate_hz=sampling_rate_hz,
         ground_truth=ground_truth,
         detections=detections,
-        detection_origin="LEDALAB_TTP",
+        detection_origin=f"LEDALAB_{algorithm}",
         tool_name="Ledalab",
         tool_version=version,
         elapsed_ms=elapsed_ms,
         pipeline={
-            "algorithm": "TTP",
+            "algorithm": algorithm,
             "amplitude_min_us": amplitude_min_us,
             "timing_scope": "signal_processing_only",
-        },
+        }
+        | (
+            {
+                "optimize_initial_values": optimize_initial_values,
+                "peak_field": "analysis.peakTime",
+                "amplitude_field": "analysis.amp",
+                "duplicate_peak_policy": "keep_largest_amplitude_per_sample",
+            }
+            if algorithm == "CDA"
+            else {}
+        ),
     )
 
     print(
         f"Segnale {signal_id} ({scenario_code}): "
-        f"GT={len(ground_truth)}, Ledalab TTP={len(detections)}"
+        f"GT={len(ground_truth)}, Ledalab {algorithm}={len(detections)}"
     )
     print(f"Risultati salvati in: {output_directory}")
     return result_path
@@ -212,7 +308,7 @@ def run_single_signal(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Esegue Ledalab TTP su un singolo segnale EDA."
+        description="Esegue Ledalab TTP o CDA su un singolo segnale EDA."
     )
     parser.add_argument("--database", type=Path, default=DEFAULT_DATABASE_PATH)
     parser.add_argument("--signal-id", type=int, default=1)
@@ -223,6 +319,8 @@ def main() -> None:
     )
     parser.add_argument("--matlab", default="matlab")
     parser.add_argument("--amplitude-min-us", type=float, default=0.01)
+    parser.add_argument("--algorithm", choices=("TTP", "CDA"), default="TTP")
+    parser.add_argument("--optimize-initial-values", type=int, default=2)
     parser.add_argument("--output-directory", type=Path)
     arguments = parser.parse_args()
 
@@ -236,6 +334,8 @@ def main() -> None:
         ledalab_directory=arguments.ledalab_directory,
         matlab_executable=arguments.matlab,
         amplitude_min_us=arguments.amplitude_min_us,
+        algorithm=arguments.algorithm,
+        optimize_initial_values=arguments.optimize_initial_values,
     )
 
 

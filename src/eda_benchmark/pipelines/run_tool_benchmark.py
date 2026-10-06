@@ -453,8 +453,15 @@ def _run_ledalab(
     matlab_executable: str,
 ) -> tuple[Path, list[Detection], str, float]:
     parameters = configuration.parameters
-    if configuration.algorithm != "TTP" or parameters["analysis_method"] != "none":
-        raise ValueError("La pipeline corrente supporta soltanto Ledalab TTP.")
+    algorithm = configuration.algorithm.upper()
+    expected_analysis_method = {"TTP": "none", "CDA": "CDA"}
+    if algorithm not in expected_analysis_method:
+        raise ValueError(f"Algoritmo Ledalab non supportato: {algorithm}.")
+    if parameters["analysis_method"] != expected_analysis_method[algorithm]:
+        raise ValueError(
+            f"Metodo di analisi incoerente per Ledalab {algorithm}: "
+            f"{parameters['analysis_method']}."
+        )
     result_path = run_ledalab_single_signal(
         database_path=database_path,
         signal_id=signal_id,
@@ -462,6 +469,8 @@ def _run_ledalab(
         ledalab_directory=ledalab_directory,
         matlab_executable=matlab_executable,
         amplitude_min_us=float(parameters["amplitude_min_us"]),
+        algorithm=algorithm,
+        optimize_initial_values=int(parameters.get("optimize_initial_values", 2)),
     )
     detections, version_found, elapsed_ms = _read_result(result_path)
     return result_path, detections, version_found, elapsed_ms

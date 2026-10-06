@@ -1,10 +1,31 @@
-# Prova Ledalab su un singolo segnale
+# Pipeline Ledalab su un singolo segnale
 
 `run_single_signal.py` legge dal database un segnale sintetico completato,
 carica `observed_eda` dal relativo NPZ e lo passa a Ledalab 3.49 tramite MATLAB
 in modalita' batch.
 
-## Output confrontati
+## Configurazioni disponibili
+
+Il benchmark mantiene due configurazioni Ledalab distinte:
+
+- TTP (`trough-to-peak`) usa `trough2peakAnalysis.peaktime_idx` e
+  `trough2peakAnalysis.amp`;
+- CDA (`Continuous Decomposition Analysis`) usa `analysis.peakTime`, cioe' il
+  picco della SCR ricostruita, e `analysis.amp`. Il picco del driver
+  `analysis.impulsePeakTime` non viene usato per il matching.
+
+Entrambe applicano dopo il rilevamento la soglia assoluta predefinita di
+`0.01 uS`. CDA usa l'ottimizzazione predefinita di Ledalab con due valori
+iniziali. Per i segnali del benchmark Ledalab puo' ridurre internamente la
+risoluzione durante la preanalisi, ma applica il risultato finale ai dati alla
+risoluzione completa.
+
+Se due componenti CDA ricostruite hanno esattamente lo stesso campione di
+picco, il benchmark conserva quella con ampiezza maggiore. Questa regola rende
+i picchi temporali univoci, come richiesto dal matching uno a uno, senza usare
+il picco del driver per distinguerli artificialmente.
+
+## Output TTP
 
 L'algoritmo usato e' TTP (`trough-to-peak`). Per ogni risposta sopra soglia
 vengono restituiti:
@@ -23,11 +44,15 @@ definizione. `result.json` conserva i rilevamenti prima del matching;
 nel benchmark il matching dei picchi è calcolato separatamente nel database
 con tolleranza inclusiva di 0,5 s.
 
+Per CDA l'ampiezza e' quella della risposta ricostruita dal picco del driver ed
+e' quindi piu' vicina, sul piano concettuale, alla risposta individuale salvata
+nella ground truth. Resta una stima dipendente dal modello di Ledalab.
+
 Nei nuovi `result.json`, `execution_time_ms` misura soltanto l'elaborazione
-eseguita in MATLAB sui dati gia' caricati: smoothing interno, rilevamento TTP
-e applicazione della soglia di ampiezza. Ledalab esegue queste operazioni
-anche durante l'importazione; l'helper le ripete in memoria per cronometrarle
-senza includere avvio di MATLAB, lettura del file o scrittura dei risultati.
+eseguita in MATLAB sui dati gia' caricati. Per TTP comprende smoothing interno,
+rilevamento e soglia; per CDA comprende decomposizione, ricostruzione delle SCR,
+estrazione dei picchi e soglia. Non include avvio di MATLAB, lettura del file o
+scrittura dei risultati.
 Questo intervallo corrisponde alla parte di elaborazione misurata per
 NeuroKit2 (`eda_clean`, `eda_phasic`, `eda_peaks`), pur essendo diverse le
 operazioni specifiche dei due algoritmi. I tempi Ledalab salvati prima di
@@ -63,11 +88,28 @@ Dal root del progetto, usando un ambiente Python con NumPy:
 python src/eda_benchmark/pipelines/ledalab/run_single_signal.py --signal-id 1
 ```
 
+Per provare CDA:
+
+```powershell
+python src/eda_benchmark/pipelines/ledalab/run_single_signal.py --signal-id 1 --algorithm CDA
+```
+
+Per elaborare tutte le esecuzioni CDA mancanti mantenendo una sola sessione
+MATLAB:
+
+```powershell
+python src/eda_benchmark/pipelines/ledalab/run_cda_database.py
+```
+
+La modalità batch mantiene un tempo di elaborazione separato per ogni segnale;
+il log MATLAB e il riepilogo del lotto sono conservati sotto `_batch_runs`.
+
 Per impostazione predefinita vengono creati in
 `results/tool_outputs/ledalab/single_signal/signal_0001/`:
 
 - `ledalab_input.txt`: input a due colonne per Ledalab;
-- `ledalab_ttp.csv`: output grezzo normalizzato del ponte MATLAB;
+- `ledalab_ttp.csv` o `ledalab_cda.csv`: output grezzo normalizzato del ponte
+  MATLAB;
 - `comparison_candidates.csv`: ground truth e Ledalab nello stesso formato;
 - `result.json`: risultato completo con metadati e definizioni;
 - `matlab_ledalab.log`: log dell'esecuzione;

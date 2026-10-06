@@ -40,14 +40,14 @@ class ToolConfigurationsTest(unittest.TestCase):
     def tearDown(self) -> None:
         self.temporary_directory.cleanup()
 
-    def test_inserts_two_idempotent_configurations(self) -> None:
+    def test_inserts_three_idempotent_configurations(self) -> None:
         self.assertEqual(
             insert_tool_configurations(self.database_path),
-            (2, 0),
+            (3, 0),
         )
         self.assertEqual(
             insert_tool_configurations(self.database_path),
-            (0, 2),
+            (0, 3),
         )
 
         with contextlib.closing(sqlite3.connect(self.database_path)) as connection:
@@ -58,16 +58,29 @@ class ToolConfigurationsTest(unittest.TestCase):
                        c.campo_ampiezza, c.parametri_json
                 FROM configurazione_tool AS c
                 JOIN tool_eda AS t ON t.id_tool = c.id_tool
-                ORDER BY t.codice_tool
+                ORDER BY t.codice_tool, c.algoritmo
                 """
             ).fetchall()
 
-        self.assertEqual([row[0] for row in rows], ["LEDALAB", "NEUROKIT2"])
+        self.assertEqual(
+            [row[0] for row in rows],
+            ["LEDALAB", "LEDALAB", "NEUROKIT2"],
+        )
         self.assertTrue(all(row[2] == 32.0 for row in rows))
 
-        ledalab_parameters = json.loads(rows[0][5])
-        neurokit_parameters = json.loads(rows[1][5])
-        self.assertEqual(ledalab_parameters["amplitude_min_us"], 0.01)
+        cda_parameters = json.loads(rows[0][5])
+        ttp_parameters = json.loads(rows[1][5])
+        neurokit_parameters = json.loads(rows[2][5])
+        self.assertEqual(rows[0][3], "analysis.peakTime")
+        self.assertEqual(rows[0][4], "analysis.amp")
+        self.assertEqual(cda_parameters["analysis_method"], "CDA")
+        self.assertEqual(cda_parameters["optimize_initial_values"], 2)
+        self.assertEqual(cda_parameters["excluded_peak_field"], "analysis.impulsePeakTime")
+        self.assertEqual(
+            cda_parameters["duplicate_peak_policy"],
+            "keep_largest_amplitude_per_sample",
+        )
+        self.assertEqual(ttp_parameters["amplitude_min_us"], 0.01)
         self.assertEqual(
             neurokit_parameters["peaks"]["amplitude_min_relative"],
             0.1,

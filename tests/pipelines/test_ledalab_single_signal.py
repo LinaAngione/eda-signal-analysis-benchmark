@@ -152,6 +152,46 @@ class LedalabSingleSignalTest(unittest.TestCase):
         self.assertEqual(processing_ms, 12.5)
         self.assertIn("LEDALAB_PROCESSING_MS=12.5", log)
 
+    def test_runs_cda_helper_with_requested_optimization(self) -> None:
+        ledalab_directory = self.dataset_directory / "ledalab"
+        ledalab_directory.mkdir()
+        (ledalab_directory / "Ledalab.m").touch()
+        input_path = self.dataset_directory / "input.txt"
+        input_path.touch()
+        output_path = self.dataset_directory / "events.csv"
+        output_path.write_text(
+            "peak_sample,peak_time_s,amplitude_us\n",
+            encoding="utf-8",
+        )
+
+        completed = type("Completed", (), {
+            "returncode": 0,
+            "stdout": "LEDALAB_VERSION=V3.4.9\nLEDALAB_PROCESSING_MS=250.0\n",
+            "stderr": "",
+        })()
+        with patch(
+            "eda_benchmark.pipelines.ledalab.run_single_signal.find_matlab",
+            return_value="matlab",
+        ), patch(
+            "eda_benchmark.pipelines.ledalab.run_single_signal.subprocess.run",
+            return_value=completed,
+        ) as mocked_run:
+            version, processing_ms, _ = run_ledalab(
+                input_path,
+                output_path,
+                ledalab_directory,
+                "matlab",
+                0.01,
+                algorithm="CDA",
+                optimize_initial_values=2,
+            )
+
+        matlab_command = mocked_run.call_args.args[0][-1]
+        self.assertIn("run_ledalab_cda", matlab_command)
+        self.assertIn(", 2);", matlab_command)
+        self.assertEqual(version, "V3.4.9")
+        self.assertEqual(processing_ms, 250.0)
+
     def test_rejects_missing_processing_time_in_matlab_output(self) -> None:
         ledalab_directory = self.dataset_directory / "ledalab"
         ledalab_directory.mkdir()
