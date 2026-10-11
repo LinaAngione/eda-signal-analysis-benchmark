@@ -16,13 +16,13 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 SRC_DIRECTORY = PROJECT_ROOT / "src"
 sys.path.insert(0, str(SRC_DIRECTORY))
 
-from eda_benchmark.database.main.init_tool_database import (  # noqa: E402
+from eda_benchmark.data_management.benchmark.init_tool_database import (  # noqa: E402
     initialize_tool_database,
 )
-from eda_benchmark.database.main.insert_tool_configurations import (  # noqa: E402
+from eda_benchmark.data_management.benchmark.insert_tool_configurations import (  # noqa: E402
     insert_tool_configurations,
 )
-from eda_benchmark.database.prototype.init_database import (  # noqa: E402
+from eda_benchmark.data_management.dataset.init_database import (  # noqa: E402
     initialize_database,
 )
 

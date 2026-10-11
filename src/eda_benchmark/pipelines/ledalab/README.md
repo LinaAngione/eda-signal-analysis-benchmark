@@ -1,4 +1,4 @@
-# Pipeline Ledalab su un singolo segnale
+# Pipeline Ledalab TTP e CDA
 
 `run_single_signal.py` legge dal database un segnale sintetico completato,
 carica `observed_eda` dal relativo NPZ e lo passa a Ledalab 3.49 tramite MATLAB
@@ -72,7 +72,7 @@ conservati nei loro file originali.
 Per ricalcolare i tempi Ledalab di un segnale dal root del progetto eseguire:
 
 ```powershell
-python src/eda_benchmark/pipelines/run_tool_benchmark.py --tool ledalab --signal-id 41 --refresh-ledalab-timing
+python src/eda_benchmark/pipelines/common_tool/run_tool_benchmark.py --tool ledalab --signal-id 41 --refresh-ledalab-timing
 ```
 
 Il comando registra il nuovo tempo soltanto quando picchi e ampiezze
@@ -94,15 +94,24 @@ Per provare CDA:
 python src/eda_benchmark/pipelines/ledalab/run_single_signal.py --signal-id 1 --algorithm CDA
 ```
 
-Per elaborare tutte le esecuzioni CDA mancanti mantenendo una sola sessione
-MATLAB:
+Per elaborare tutte le esecuzioni TTP mancanti mantenendo una sola sessione
+MATLAB, usare il benchmark generale:
 
 ```powershell
-python src/eda_benchmark/pipelines/ledalab/run_cda_database.py
+python src/eda_benchmark/pipelines/common_tool/run_tool_benchmark.py --tool ledalab --ledalab-algorithm TTP
 ```
 
-La modalità batch mantiene un tempo di elaborazione separato per ogni segnale;
+Sostituire `TTP` con `CDA` per CDA; omettere `--ledalab-algorithm` per eseguire
+entrambe. Con piu' segnali, ogni configurazione usa una sola sessione MATLAB.
+Il modulo interno `database_batch.py` prepara il lotto e salva gli eventi;
+`run_ledalab_batch.m` richiama gli stessi helper TTP/CDA della prova singola.
+Le esecuzioni completate vengono saltate e un errore su un segnale viene
+registrato senza perdere gli altri risultati. Il ricalcolo dei tempi con
+`--refresh-ledalab-timing` conserva eventi e abbinamenti quando coincidono.
+La modalita' batch mantiene un tempo di elaborazione separato per ogni segnale;
 il log MATLAB e il riepilogo del lotto sono conservati sotto `_batch_runs`.
+Il precedente script dedicato alla CDA e il suo helper batch sono conservati
+in [`../../../../../archivio/2026-10-11-pulizia/ledalab-cda-batch/`](../../../../../archivio/2026-10-11-pulizia/ledalab-cda-batch/README.md).
 
 Per impostazione predefinita vengono creati in
 `results/tool_outputs/ledalab/single_signal/signal_0001/`:
@@ -115,5 +124,5 @@ Per impostazione predefinita vengono creati in
 - `matlab_ledalab.log`: log dell'esecuzione;
 - `batchmode_protocol.mat`: protocollo prodotto automaticamente da Ledalab.
 
-Lo script non inserisce ancora risultati nel database e non modifica le tabelle
-del dataset.
+La prova singola non inserisce risultati nel database. Il benchmark generale
+registra esecuzioni ed eventi nelle tabelle tool, senza modificare il dataset.

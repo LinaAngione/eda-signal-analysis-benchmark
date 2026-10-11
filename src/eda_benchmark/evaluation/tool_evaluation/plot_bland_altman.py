@@ -1,0 +1,130 @@
+"""Crea diagrammi di Bland-Altman per i conteggi SCR dei tool e della GT."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+import tempfile
+from collections import defaultdict
+from pathlib import Path
+
+
+SRC_DIRECTORY = Path(__file__).resolve().parents[3]
+if str(SRC_DIRECTORY) not in sys.path:
+    sys.path.insert(0, str(SRC_DIRECTORY))
+
+MATPLOTLIB_CONFIG_DIRECTORY = Path(tempfile.gettempdir()) / "eda_benchmark_matplotlib"
+MATPLOTLIB_CONFIG_DIRECTORY.mkdir(parents=True, exist_ok=True)
+os.environ.setdefault("MPLCONFIGDIR", str(MATPLOTLIB_CONFIG_DIRECTORY))
+
+import matplotlib  # noqa: E402
+import numpy as np  # noqa: E402
+
+matplotlib.use("Agg")
+from matplotlib import pyplot as plt  # noqa: E402
+from statsmodels.graphics.agreement import mean_diff_plot  # noqa: E402
+
+from eda_benchmark.data_management.function_db.function_db import (  # noqa: E402
+    DEFAULT_DATABASE_PATH,
+    PROJECT_ROOT,
+    load_event_counts,
+    DatabaseRow,
+)
+from eda_benchmark.data_management.benchmark.insert_matching_configuration import (  # noqa: E402
+    DEFAULT_EVALUATION_NAME,
+)
+
+
+DEFAULT_OUTPUT_DIRECTORY = PROJECT_ROOT / "results" / "figures" / "bland_altman"
+
+
+def create_bland_altman_plots(
+    database_path: Path,
+    output_directory: Path,
+    evaluation_name: str = DEFAULT_EVALUATION_NAME,
+) -> list[Path]:
+    """Salva un PNG per configurazione, confrontando i conteggi sullo stesso segnale."""
+
+    database_path = database_path.resolve()
+    output_directory = output_directory.resolve()
+
+    rows = load_event_counts(database_path, evaluation_name)
+
+    if not rows:
+        raise ValueError(f"Nessuna valutazione trovata per: {evaluation_name}")
+
+    groups: dict[int, list[DatabaseRow]] = defaultdict(list)
+    for row in rows:
+        groups[row["id_config_tool"]].append(row)
+
+    output_directory.mkdir(parents=True, exist_ok=True)
+    saved_paths = []
+    for configuration_id, group in groups.items():
+        signal_ids = [row["id_segnale"] for row in group]
+        if len(signal_ids) != len(set(signal_ids)):
+            raise ValueError(
+                f"La configurazione {configuration_id} contiene più valutazioni "
+                "per lo stesso segnale: i punti non sarebbero indipendenti."
+            )
+        if len(group) < 2:
+            raise ValueError(
+                f"La configurazione {configuration_id} ha meno di due segnali."
+            )
+
+        tool_counts = [row["numero_eventi_tool"] for row in group]
+        gt_counts = [row["numero_eventi_gt"] for row in group]
+        tool_counts = np.asarray(tool_counts, dtype=float)
+        gt_counts = np.asarray(gt_counts, dtype=float)
+
+        figure, axis = plt.subplots(figsize=(8, 5))
+        try:
+            mean_diff_plot(
+                tool_counts,
+                gt_counts,
+                sd_limit=1.96,
+                ax=axis,
+                scatter_kwds={"alpha": 0.7, "s": 30},
+            )
+            tool_name = group[0]["nome_tool"]
+            algorithm = group[0]["algoritmo"]
+            if algorithm in {"TTP", "CDA"}:
+                tool_name += f" {algorithm}"
+            axis.set_title(
+                f"Bland-Altman: {tool_name} (config. {configuration_id})\n"
+                f"{len(group)} segnali"
+            )
+            axis.set_xlabel("Media degli eventi SCR per segnale (tool e GT)")
+            axis.set_ylabel("Differenza eventi SCR per segnale (tool - GT)")
+            figure.tight_layout()
+            output_path = output_directory / (
+                f"bland_altman_conteggio_scr_valutazione_"
+                f"{group[0]['id_config_valutazione']}_tool_{configuration_id}.png"
+            )
+            figure.savefig(output_path, dpi=180)
+            saved_paths.append(output_path)
+        finally:
+            plt.close(figure)
+
+    return saved_paths
+
+
+def parse_arguments() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Crea diagrammi di Bland-Altman dei conteggi SCR per segnale."
+    )
+    parser.add_argument("--database", type=Path, default=DEFAULT_DATABASE_PATH)
+    parser.add_argument("--output-directory", type=Path, default=DEFAULT_OUTPUT_DIRECTORY)
+    parser.add_argument("--evaluation-name", default=DEFAULT_EVALUATION_NAME)
+    return parser.parse_args()
+
+
+if __name__ == "__main__":
+    arguments = parse_arguments()
+    paths = create_bland_altman_plots(
+        arguments.database,
+        arguments.output_directory,
+        arguments.evaluation_name,
+    )
+    for path in paths:
+        print(f"Creato: {path}")

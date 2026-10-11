@@ -16,18 +16,18 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 SRC_DIRECTORY = PROJECT_ROOT / "src"
 sys.path.insert(0, str(SRC_DIRECTORY))
 
-from eda_benchmark.database.main.init_tool_database import (  # noqa: E402
+from eda_benchmark.data_management.benchmark.init_tool_database import (  # noqa: E402
     initialize_tool_database,
 )
-from eda_benchmark.database.main.validate_tool_database import (  # noqa: E402
+from eda_benchmark.data_management.benchmark.validate_tool_database import (  # noqa: E402
     validate_tool_database,
 )
-from eda_benchmark.database.prototype.init_database import (  # noqa: E402
+from eda_benchmark.data_management.dataset.init_database import (  # noqa: E402
     initialize_database,
 )
-from eda_benchmark.pipelines.executions import refresh_completed_timing  # noqa: E402
-from eda_benchmark.pipelines.common import PipelineResult  # noqa: E402
-from eda_benchmark.pipelines.run_tool_benchmark import (  # noqa: E402
+from eda_benchmark.data_management.function_db.function_db import refresh_completed_timing  # noqa: E402
+from eda_benchmark.pipelines.common_tool.common_tool import PipelineResult  # noqa: E402
+from eda_benchmark.pipelines.common_tool.run_tool_benchmark import (  # noqa: E402
     TOOL_RUNNERS,
     run_benchmark,
 )
@@ -342,7 +342,7 @@ class ToolDatabaseTest(unittest.TestCase):
 
         with patch.dict(TOOL_RUNNERS, {"LEDALAB": fake_runner}):
             with contextlib.redirect_stdout(io.StringIO()):
-                summary = run_benchmark(
+                failed_count = run_benchmark(
                     self.database_path,
                     ("LEDALAB",),
                     Path(self.temporary_directory.name) / "outputs",
@@ -360,7 +360,7 @@ class ToolDatabaseTest(unittest.TestCase):
                 "SELECT id_abbinamento FROM abbinamento_evento "
                 "WHERE id_valutazione = ?", (evaluation_id,)
             ).fetchall()
-        self.assertEqual(summary.completed, 1)
+        self.assertEqual(failed_count, 0)
         self.assertEqual(execution[0], 12.5)
         self.assertTrue(Path(execution[1]).is_file())
         self.assertEqual(matches, [(match_id,)])
@@ -411,11 +411,11 @@ class ToolDatabaseTest(unittest.TestCase):
 
         with patch.dict(TOOL_RUNNERS, {"NEUROKIT2": unexpected_runner}):
             with contextlib.redirect_stdout(io.StringIO()):
-                summary = run_benchmark(
+                failed_count = run_benchmark(
                     self.database_path, ("NEUROKIT2",),
                     Path(self.temporary_directory.name) / "outputs",
                 )
-        self.assertEqual((summary.completed, summary.skipped, summary.failed), (0, 1, 0))
+        self.assertEqual(failed_count, 0)
 
     def prepare_failed_execution(self) -> int:
         execution_id, _, _ = self.insert_example()
@@ -439,7 +439,7 @@ class ToolDatabaseTest(unittest.TestCase):
 
         with patch.dict(TOOL_RUNNERS, {"NEUROKIT2": runner}):
             with contextlib.redirect_stdout(io.StringIO()):
-                summary = run_benchmark(
+                failed_count = run_benchmark(
                     self.database_path, ("NEUROKIT2",),
                     Path(self.temporary_directory.name) / "outputs",
                 )
@@ -453,7 +453,7 @@ class ToolDatabaseTest(unittest.TestCase):
                 (execution_id,),
             ).fetchall()
             self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
-        self.assertEqual(summary.completed, 1)
+        self.assertEqual(failed_count, 0)
         self.assertEqual(execution, ("COMPLETATA", 12.5, None))
         self.assertEqual(peaks, [(21,)])
 
@@ -465,7 +465,7 @@ class ToolDatabaseTest(unittest.TestCase):
 
         with patch.dict(TOOL_RUNNERS, {"NEUROKIT2": failing_runner}):
             with contextlib.redirect_stdout(io.StringIO()):
-                summary = run_benchmark(
+                failed_count = run_benchmark(
                     self.database_path, ("NEUROKIT2",),
                     Path(self.temporary_directory.name) / "outputs",
                 )
@@ -475,7 +475,7 @@ class ToolDatabaseTest(unittest.TestCase):
                 "FROM esecuzione_tool WHERE id_esecuzione_tool = ?", (execution_id,),
             ).fetchone()
             count = connection.execute("SELECT COUNT(*) FROM evento_scr_tool").fetchone()[0]
-        self.assertEqual(summary.failed, 1)
+        self.assertEqual(failed_count, 1)
         self.assertEqual(execution, ("FALLITA", None, "RuntimeError: Errore simulato"))
         self.assertEqual(count, 0)
 
@@ -492,7 +492,7 @@ class ToolDatabaseTest(unittest.TestCase):
 
         with patch.dict(TOOL_RUNNERS, {"LEDALAB": failing_runner}):
             with contextlib.redirect_stdout(io.StringIO()):
-                summary = run_benchmark(
+                failed_count = run_benchmark(
                     self.database_path, ("LEDALAB",),
                     Path(self.temporary_directory.name) / "outputs",
                     refresh_ledalab_timing=True,
@@ -507,7 +507,7 @@ class ToolDatabaseTest(unittest.TestCase):
                 (evaluation_id,),
             ).fetchall()
             count = connection.execute("SELECT COUNT(*) FROM evento_scr_tool").fetchone()[0]
-        self.assertEqual(summary.failed, 1)
+        self.assertEqual(failed_count, 1)
         self.assertEqual(execution, ("COMPLETATA", 10))
         self.assertEqual(matches, [(match_id,)])
         self.assertEqual(count, 2)

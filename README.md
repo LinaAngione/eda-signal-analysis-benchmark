@@ -6,14 +6,31 @@ extraction.
 
 ## Project structure
 
-- `src/eda_benchmark/`: reusable project code. Database code is divided into
-  the initial `database/prototype/` and the complete `database/main/`.
-- `src/eda_benchmark/pipelines/common.py`: caricamento del segnale e salvataggio
-  degli output condivisi da tutti i tool EDA.
-- `src/eda_benchmark/database/common.py`: connessione SQLite e percorso del
-  database, condivisi da generazione, pipeline e valutazioni.
-- `src/eda_benchmark/pipelines/executions.py`: configurazioni, stati delle
-  esecuzioni e registrazione dei risultati, usati dal benchmark e dal batch CDA.
+- `src/eda_benchmark/`: codice del progetto. Gli script di `data_management/`
+  sono organizzati per funzione e lavorano sullo stesso file SQLite:
+  - `data_management/dataset/`: `init_database.py`, `insert_scenario.py`,
+    `edart_extended.py`, `generate_and_store_signal.py` e `validate_dataset.py`
+    preparano gli scenari, i segnali sintetici e la ground truth.
+  - `data_management/benchmark/`: `init_tool_database.py`,
+    `insert_tool_configurations.py`, `insert_matching_configuration.py` e
+    `validate_tool_database.py` gestiscono lo schema e le configurazioni del
+    confronto tra tool.
+- `src/eda_benchmark/evaluation/matching_evaluation/`: algoritmo e tipi del
+  matching (`LiuHaralick_event_matching.py`, `event_matching_common.py`),
+  applicazione al database (`run_matching_evaluation.py`) e grafici degli
+  abbinamenti (`plot_matching.py`).
+- `src/eda_benchmark/evaluation/tool_evaluation/`: esportazione CSV
+  (`export_evaluations_csv.py`), heatmap (`plot_f1_heatmap.py`) e diagrammi
+  Bland-Altman (`plot_bland_altman.py`) dei risultati del confronto tra tool.
+- `src/eda_benchmark/pipelines/common_tool/`: caricamento dei segnali e salvataggio
+  degli output condivisi (`common_tool.py`), insieme all'avvio del benchmark
+  generale (`run_tool_benchmark.py`).
+- `src/eda_benchmark/data_management/function_db/function_db.py`: punto di accesso condiviso al
+  database per generazione, configurazioni, esecuzioni, valutazioni e grafici.
+  Ogni operazione gestisce apertura, transazione e chiusura della connessione.
+  Il modulo e la sua documentazione sono raccolti nella cartella `function_db/`.
+  Parametri, risultati ed esempi sono nella
+  [documentazione dell'API Python](src/eda_benchmark/data_management/function_db/API.md).
 - `data/`: input, synthetic and processed data.
 - `results/`: generated tables, figures and reports.
 - `tests/`: automated tests.
@@ -31,21 +48,56 @@ Le funzioni `run_single_signal` restituiscono un `PipelineResult` con
 `result_path`, `detections`, `tool_version` ed `elapsed_ms`. Il benchmark usa
 questi dati in memoria; CSV e `result.json` continuano a essere salvati.
 
+Le query e i salvataggi SQLite sono in `data_management/function_db/function_db.py`. Gli altri
+script chiamano funzioni dedicate, come `load_signal_metadata`,
+`load_configurations`, `complete_execution`, `load_evaluations` e
+`load_saved_matchings`. I dati restituiti sono gia' in memoria e la connessione
+e' chiusa prima dell'analisi con NeuroKit2/MATLAB o del disegno dei grafici.
+Le operazioni collegate vengono salvate nella stessa transazione; il matching
+mantiene atomico il ricalcolo di tutte le valutazioni. Il calcolo delle coppie
+rimane nel valutatore e viene passato alla funzione DB.
+`open_database` garantisce commit/rollback e chiusura anche in caso di errore;
+gli inizializzatori dello schema usano questo contesto, conservando nei propri
+file le definizioni delle tabelle e delle viste. I vettori NPZ e le immagini
+rimangono gestiti dagli script del dataset e delle pipeline.
+
 ## Current benchmark scope
+
+Per preparare un nuovo dataset, eseguire dalla cartella del progetto:
+
+```powershell
+python src/eda_benchmark/data_management/dataset/init_database.py
+python src/eda_benchmark/data_management/dataset/insert_scenario.py
+python src/eda_benchmark/data_management/dataset/generate_and_store_signal.py
+python src/eda_benchmark/data_management/dataset/validate_dataset.py
+```
+
+Il database operativo conserva il percorso
+`data/generated/prototype/eda_dataset.sqlite3`; la riorganizzazione riguarda
+le cartelle del codice.
 
 The current comparison is limited to Ledalab and NeuroKit2. Tool results are
 stored event by event using only SCR peak position and amplitude; onset is kept
 out of the comparison for now. The additive SQLite schema and its validation
 instructions are documented in
-[`src/eda_benchmark/database/main/README.md`](src/eda_benchmark/database/main/README.md).
+[`src/eda_benchmark/data_management/benchmark/README.md`](src/eda_benchmark/data_management/benchmark/README.md).
 
 After registering the tool configurations, NeuroKit2 and both Ledalab
 configurations (TTP and CDA) can be executed on all completed signals and
 persisted in SQLite with:
 
 ```powershell
-python src/eda_benchmark/pipelines/run_tool_benchmark.py
+python src/eda_benchmark/pipelines/common_tool/run_tool_benchmark.py
 ```
+
+Per Ledalab, quando sono selezionati piu' segnali, il benchmark usa una sola
+sessione MATLAB per configurazione: una per TTP e una per CDA, anziche'
+riavviare MATLAB per ogni segnale. Ogni segnale conserva output e tempo di
+elaborazione separati. Le esecuzioni gia' completate vengono saltate.
+Per eseguire soltanto TTP o soltanto CDA usare `--tool ledalab` insieme a
+`--ledalab-algorithm TTP` o `--ledalab-algorithm CDA`.
+Il benchmark restituisce soltanto il numero di esecuzioni fallite e lo stampa
+alla fine; se il numero e' maggiore di zero, il comando termina con errore.
 
 Before running any tool, the benchmark checks that each tool configuration's
 sampling rate matches the sampling rate stored for the selected signals. A
@@ -78,12 +130,12 @@ positives.
 
 The primary SciPy implementation and its methodology identifier
 `LIU_HARALICK_2002_OPTIMAL_ONE_TO_ONE` are in
-[`src/eda_benchmark/evaluation/event_matching.py`](src/eda_benchmark/evaluation/event_matching.py).
-An alternative NetworkX implementation is available in
-[`src/eda_benchmark/evaluation/event_matching_networkx.py`](src/eda_benchmark/evaluation/event_matching_networkx.py).
-Their direct dependencies are pinned in `requirements-evaluation.txt`, and the
-equivalence of their optimization objectives is checked by
-`tests/evaluation/test_event_matching_implementations.py`.
+[`src/eda_benchmark/evaluation/matching_evaluation/LiuHaralick_event_matching.py`](src/eda_benchmark/evaluation/matching_evaluation/LiuHaralick_event_matching.py).
+Its direct dependency is pinned in `requirements-evaluation.txt`, and its
+behavior is checked by `tests/evaluation/test_event_matching.py`.
+The alternative NetworkX implementation and its comparison tests were archived
+on 11 October 2026 in
+[`../archivio/2026-10-11-pulizia/matching-networkx/`](../archivio/2026-10-11-pulizia/matching-networkx/README.md).
 The reference is G. Liu and R. M. Haralick, *Optimal matching problem in
 detection and recognition performance evaluation*, Pattern Recognition 35(10),
 2125-2139, 2002, DOI: https://doi.org/10.1016/S0031-3203(01)00204-7.
@@ -92,13 +144,13 @@ The 0.5-second evaluation configuration can be registered and applied to all
 completed tool executions with:
 
 ```powershell
-python src/eda_benchmark/evaluation/run_database_evaluation.py
+python src/eda_benchmark/evaluation/matching_evaluation/run_matching_evaluation.py
 ```
 
 The per-signal evaluation metrics can then be exported to CSV with:
 
 ```powershell
-python src/eda_benchmark/evaluation/export_evaluations_csv.py
+python src/eda_benchmark/evaluation/tool_evaluation/export_evaluations_csv.py
 ```
 
 The exporter also accepts `--database` and `--output` to select different
@@ -118,7 +170,7 @@ grafici ed eseguire:
 
 ```powershell
 python -m pip install -r requirements-plotting.txt
-python src/eda_benchmark/evaluation/plot_bland_altman.py
+python src/eda_benchmark/evaluation/tool_evaluation/plot_bland_altman.py
 ```
 
 Lo script legge le valutazioni gia' presenti nel database senza modificarle e
@@ -145,7 +197,7 @@ Per confrontare F1 e valore predittivo positivo (PPV, o precisione) dei tool
 nei diversi scenari, eseguire:
 
 ```powershell
-python src/eda_benchmark/evaluation/plot_f1_heatmap.py
+python src/eda_benchmark/evaluation/tool_evaluation/plot_f1_heatmap.py
 ```
 
 Lo script rilegge il database a ogni avvio e rileva automaticamente le
@@ -170,43 +222,53 @@ already loaded in memory. Results recorded before this timing change still
 include MATLAB startup and must be rerun before comparing execution times.
 
 Ledalab CDA stores `analysis.peakTime`, the peak of the reconstructed SCR, and
-`analysis.amp`. It does not use the phasic-driver peak for matching. The batch
-runner for missing CDA executions is:
+`analysis.amp`. It does not use the phasic-driver peak for matching. Both TTP
+and CDA batches are managed by the general benchmark. For missing TTP
+executions only, run:
 
 ```powershell
-python src/eda_benchmark/pipelines/ledalab/run_cda_database.py
+python src/eda_benchmark/pipelines/common_tool/run_tool_benchmark.py --tool ledalab --ledalab-algorithm TTP
 ```
+
+Use `--ledalab-algorithm CDA` for CDA, or omit that option for both.
+The previous CDA-only script and MATLAB batch helper are preserved in
+[`../archivio/2026-10-11-pulizia/ledalab-cda-batch/`](../archivio/2026-10-11-pulizia/ledalab-cda-batch/README.md).
 
 To refresh completed Ledalab times while preserving existing event matches,
 run:
 
 ```powershell
-python src/eda_benchmark/pipelines/run_tool_benchmark.py --tool ledalab --refresh-ledalab-timing
+python src/eda_benchmark/pipelines/common_tool/run_tool_benchmark.py --tool ledalab --refresh-ledalab-timing
 ```
 
 The database time is updated only when the new peak positions and amplitudes
 match the stored detections.
 
-## Peak evaluation metrics
+## Metriche di valutazione
 
-The current peak tolerance is 0.5 seconds. At the dataset sampling rate of
-32 Hz this corresponds to 16 samples, with the boundary included. After the
-one-to-one matching, `calculate_peak_detection_metrics` computes:
+La tolleranza del matching e' 0,5 secondi: a 32 Hz corrisponde a 16 campioni,
+con il limite incluso. Python calcola gli abbinamenti; le metriche sono
+calcolate soltanto dalle viste definite in `init_tool_database.py`:
 
-- true positives: matched peak pairs;
-- false positives: unmatched tool detections;
-- false negatives: unmatched ground-truth peaks;
-- precision, recall and F1 score from those three counts;
-- temporal bias, MAE and RMSE in seconds over matched pairs only.
+- `vista_confronto_eventi`: errori di picco in campioni e secondi, errore
+  di ampiezza in microsiemens e relativo errore assoluto, per ogni coppia.
+- `vista_metriche_valutazione`: TP, FP, FN, precisione, recall (`richiamo`),
+  F1 e MAE, RMSE, bias del tempo del picco e dell'ampiezza, per valutazione.
 
-The signed temporal error is always `tool peak - ground-truth peak`, so a
-positive bias indicates a late detection. Temporal errors are undefined when
-there are no matched pairs and are therefore represented as `None` in Python
-and `NULL` in SQLite.
+Il bias del tempo del picco e' la media di
+`(picco_tool - picco_ground_truth) / frequenza_campionamento_hz`, in secondi:
+un valore positivo indica ritardo, un valore negativo anticipo. Il bias
+dell'ampiezza e' la media di `ampiezza_tool - ampiezza_ground_truth`, in
+microsiemens. MAE, RMSE e bias usano soltanto le coppie abbinate; senza coppie
+valgono `NULL`. Precisione, recall e F1 valgono `NULL` quando il rispettivo
+denominatore e' zero. Le letture Python convertono `NULL` in `None`.
+
+CSV e grafici leggono queste viste. Il risultato Python del matching conserva
+gli abbinamenti, gli eventi non abbinati e i rispettivi conteggi.
 
 ## Signal plots with saved matches
 
-Running `run_database_evaluation.py` as a script now saves additional matching
+Running `run_matching_evaluation.py` as a script now saves additional matching
 plots after the database transaction completes. The original signal-generation
 plots and `save_signal_plot` are unchanged. Use `--skip-plots` to run only the
 database evaluation, or `--plots-directory` to choose another destination.
@@ -214,7 +276,7 @@ database evaluation, or `--plots-directory` to choose another destination.
 To draw the existing evaluations without recalculating any matching:
 
 ```powershell
-python src/eda_benchmark/evaluation/plot_matching.py
+python src/eda_benchmark/evaluation/matching_evaluation/plot_matching.py
 ```
 
 The default destination is `results/evaluation/event_matching/plots`. Each
@@ -234,9 +296,26 @@ theoretical event times, including where overlapping SCRs merge visually.
 To plot a single signal or tool configuration:
 
 ```powershell
-python src/eda_benchmark/evaluation/plot_matching.py --signal-id 1
-python src/eda_benchmark/evaluation/plot_matching.py --signal-id 1 --tool-config-id 3
+python src/eda_benchmark/evaluation/matching_evaluation/plot_matching.py --signal-id 1
+python src/eda_benchmark/evaluation/matching_evaluation/plot_matching.py --signal-id 1 --tool-config-id 3
 ```
 
 `--database`, `--output-directory` and `--evaluation-name` allow plotting another
 saved evaluation, such as the separate 0.7-second comparison database.
+
+## Distribuzioni delle caratteristiche del dataset
+
+Per rappresentare la ground truth dei segnali generati:
+
+```powershell
+python src/eda_benchmark/data_management/dataset/plot_dataset_distributions.py
+```
+
+Lo script legge il database in sola lettura e salva in
+`results/figures/distribuzioni_ground_truth` tre figure PNG/SVG: istogrammi
+complessivi, boxplot per scenario con tutti i dati e istogrammi per scenario
+con classi e scale comuni. Include i CSV dei singoli segnali, degli eventi e
+delle statistiche, oltre alle definizioni e alle formule nel README di output.
+Il conteggio usa una osservazione per segnale, mentre le ampiezze usano una
+osservazione per SCR teorica. Non applica i tool né ricalcola il matching.
+Le opzioni `--database` e `--output-directory` selezionano origine e destinazione.

@@ -8,7 +8,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from eda_benchmark.evaluation.event_matching import (  # noqa: E402
+from eda_benchmark.evaluation.matching_evaluation.LiuHaralick_event_matching import (  # noqa: E402
     LIU_HARALICK_STRATEGY,
     match_events_one_to_one,
     tolerance_seconds_to_samples,
@@ -33,9 +33,6 @@ class EventMatchingTest(unittest.TestCase):
         self.assertEqual(result.false_positives, 1)
         self.assertEqual(result.false_negatives, 1)
         self.assertEqual([match.error_samples for match in result.matches], [3, -1])
-        self.assertAlmostEqual(result.precision, 2 / 3)
-        self.assertAlmostEqual(result.recall, 2 / 3)
-        self.assertAlmostEqual(result.f1_score, 2 / 3)
 
     def test_never_reuses_the_same_event(self) -> None:
         result = match_events_one_to_one(
@@ -137,8 +134,9 @@ class EventMatchingTest(unittest.TestCase):
         ground_truth_only = match_events_one_to_one([10], [], tolerance_samples=5)
 
         self.assertEqual(no_events.true_positives, 0)
-        self.assertIsNone(no_events.precision)
-        self.assertIsNone(no_events.recall)
+        self.assertEqual(no_events.matches, ())
+        self.assertEqual(no_events.unmatched_ground_truth_indices, ())
+        self.assertEqual(no_events.unmatched_detection_indices, ())
         self.assertEqual(detections_only.false_positives, 1)
         self.assertEqual(ground_truth_only.false_negatives, 1)
 

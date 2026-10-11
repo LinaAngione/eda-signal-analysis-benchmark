@@ -1,4 +1,5 @@
-function run_ledalab_ttp(input_file, output_file, ledalab_dir, amplitude_min_us)
+function [ledalab_version, processing_ms] = run_ledalab_ttp( ...
+        input_file, output_file, ledalab_dir, amplitude_min_us)
 % Esegue Ledalab TTP ed esporta picco e ampiezza di ogni evento.
 
 if nargin < 4
@@ -47,6 +48,7 @@ results = table(peak_sample(:), peak_time_s(:), amplitude_us(:), ...
     'VariableNames', {'peak_sample', 'peak_time_s', 'amplitude_us'});
 writetable(results, output_file);
 
-fprintf('LEDALAB_VERSION=%s\n', leda2.intern.versiontxt);
+ledalab_version = leda2.intern.versiontxt;
+fprintf('LEDALAB_VERSION=%s\n', ledalab_version);
 fprintf('LEDALAB_PROCESSING_MS=%.17g\n', processing_ms);
 end

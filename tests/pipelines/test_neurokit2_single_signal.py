@@ -15,7 +15,7 @@ import numpy as np
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from eda_benchmark.pipelines.common import save_results  # noqa: E402
+from eda_benchmark.pipelines.common_tool.common_tool import save_results  # noqa: E402
 from eda_benchmark.pipelines.neurokit2.run_single_signal import (  # noqa: E402
     run_neurokit2,
 )

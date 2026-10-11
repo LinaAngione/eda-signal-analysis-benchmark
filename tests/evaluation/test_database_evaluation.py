@@ -22,26 +22,28 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 SRC_DIRECTORY = PROJECT_ROOT / "src"
 sys.path.insert(0, str(SRC_DIRECTORY))
 
-from eda_benchmark.database.main.init_tool_database import (  # noqa: E402
+from eda_benchmark.data_management.benchmark.init_tool_database import (  # noqa: E402
     initialize_tool_database,
 )
-from eda_benchmark.database.main.insert_evaluation_configuration import (  # noqa: E402
+from eda_benchmark.data_management.benchmark.insert_matching_configuration import (  # noqa: E402
     DEFAULT_EVALUATION_NAME,
 )
-from eda_benchmark.database.prototype.init_database import (  # noqa: E402
+from eda_benchmark.data_management.dataset.init_database import (  # noqa: E402
     initialize_database,
 )
-from eda_benchmark.evaluation.event_matching import (  # noqa: E402
+from eda_benchmark.evaluation.matching_evaluation.LiuHaralick_event_matching import (  # noqa: E402
     LIU_HARALICK_STRATEGY,
 )
-from eda_benchmark.evaluation.export_evaluations_csv import (  # noqa: E402
+from eda_benchmark.evaluation.tool_evaluation.export_evaluations_csv import (  # noqa: E402
     EXPORT_COLUMNS,
     export_evaluations_csv,
 )
-from eda_benchmark.evaluation.run_database_evaluation import (  # noqa: E402
-    run_database_evaluation,
+from eda_benchmark.evaluation.matching_evaluation.run_matching_evaluation import (  # noqa: E402
+    apply_evaluation_configuration,
+    run_matching_evaluation,
 )
-from eda_benchmark.evaluation.plot_matching import (  # noqa: E402
+from eda_benchmark.evaluation.matching_evaluation.LiuHaralick_event_matching import match_events_one_to_one  # noqa: E402
+from eda_benchmark.evaluation.matching_evaluation.plot_matching import (  # noqa: E402
     create_matching_plots,
     load_saved_matchings,
 )
@@ -145,14 +147,14 @@ class DatabaseEvaluationTest(unittest.TestCase):
             )
 
     def test_registers_and_applies_configuration_idempotently(self) -> None:
-        config_id, created, summary = run_database_evaluation(self.database_path)
+        config_id, created, summary = run_matching_evaluation(self.database_path)
         self.assertTrue(created)
         self.assertEqual(summary.evaluations, 1)
         self.assertEqual(summary.matches, 2)
         self.assertEqual(summary.false_positives, 1)
         self.assertEqual(summary.false_negatives, 0)
 
-        second_id, second_created, second_summary = run_database_evaluation(
+        second_id, second_created, second_summary = run_matching_evaluation(
             self.database_path
         )
         self.assertEqual(second_id, config_id)
@@ -191,6 +193,63 @@ class DatabaseEvaluationTest(unittest.TestCase):
         self.assertEqual(metrics[4], 1.0)
         self.assertEqual(metrics[5], 0.8)
 
+    def test_failure_on_second_evaluation_rolls_back_entire_batch(self) -> None:
+        with contextlib.closing(self.connect()) as connection, connection:
+            second_id = connection.execute(
+                """
+                INSERT INTO esecuzione_tool (
+                    id_segnale, id_config_tool, numero_ripetizione,
+                    data_inizio, data_fine, tempo_esecuzione_ms, stato
+                ) SELECT id_segnale, id_config_tool, 2,
+                         data_inizio, data_fine, tempo_esecuzione_ms, stato
+                  FROM esecuzione_tool WHERE id_esecuzione_tool = 1
+                """
+            ).lastrowid
+            connection.execute(
+                """
+                INSERT INTO evento_scr_tool (
+                    id_esecuzione_tool, numero_evento, peak_sample, amplitude_us
+                ) SELECT ?, numero_evento, peak_sample, amplitude_us
+                  FROM evento_scr_tool WHERE id_esecuzione_tool = 1
+                """,
+                (second_id,),
+            )
+        run_matching_evaluation(self.database_path)
+        with contextlib.closing(self.connect()) as connection, connection:
+            connection.execute(
+                "UPDATE valutazione_esecuzione SET data_valutazione = '2000-01-01'"
+            )
+            evaluations_before = connection.execute(
+                "SELECT * FROM valutazione_esecuzione ORDER BY id_valutazione"
+            ).fetchall()
+            pairs_before = connection.execute(
+                "SELECT * FROM abbinamento_evento ORDER BY id_abbinamento"
+            ).fetchall()
+
+        calls = 0
+
+        def fail_second(*args):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                raise ValueError("seconda valutazione interrotta")
+            return match_events_one_to_one(*args)
+
+        with patch(
+            "eda_benchmark.evaluation.matching_evaluation.run_matching_evaluation.match_events_one_to_one",
+            side_effect=fail_second,
+        ), self.assertRaisesRegex(ValueError, "seconda valutazione"):
+            apply_evaluation_configuration(self.database_path)
+        self.assertEqual(calls, 2)
+        with contextlib.closing(self.connect()) as connection:
+            self.assertEqual(connection.execute(
+                "SELECT * FROM valutazione_esecuzione ORDER BY id_valutazione"
+            ).fetchall(), evaluations_before)
+            self.assertEqual(connection.execute(
+                "SELECT * FROM abbinamento_evento ORDER BY id_abbinamento"
+            ).fetchall(), pairs_before)
+            self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
+
     def _write_signal_npz_for_plot(self) -> None:
         signal_path = self.database_path.parent / "signals" / "test.npz"
         signal_path.parent.mkdir(exist_ok=True)
@@ -202,7 +261,7 @@ class DatabaseEvaluationTest(unittest.TestCase):
         np.savez_compressed(signal_path, observed_eda=1.0 + phasic, phasic_gt=phasic)
 
     def test_plots_stored_pairs_without_recomputing_or_changing_database(self) -> None:
-        run_database_evaluation(self.database_path)
+        run_matching_evaluation(self.database_path)
         self._write_signal_npz_for_plot()
         with contextlib.closing(self.connect()) as connection, connection:
             # Conserva una sola coppia, anche se il matching ne troverebbe due.
@@ -231,7 +290,7 @@ class DatabaseEvaluationTest(unittest.TestCase):
             self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
 
     def test_plots_evaluation_without_matched_pairs(self) -> None:
-        run_database_evaluation(self.database_path)
+        run_matching_evaluation(self.database_path)
         self._write_signal_npz_for_plot()
         with contextlib.closing(self.connect()) as connection, connection:
             connection.execute("DELETE FROM abbinamento_evento")
@@ -244,7 +303,7 @@ class DatabaseEvaluationTest(unittest.TestCase):
         self.assertTrue(paths[0].is_file())
 
     def test_matching_plot_filters_do_not_include_other_evaluations(self) -> None:
-        run_database_evaluation(self.database_path)
+        run_matching_evaluation(self.database_path)
         matching = load_saved_matchings(self.database_path)[0]
         filtered = load_saved_matchings(
             self.database_path, signal_id=1,
@@ -259,7 +318,8 @@ class DatabaseEvaluationTest(unittest.TestCase):
     def test_evaluation_script_creates_plots_after_saving_matching(self) -> None:
         self._write_signal_npz_for_plot()
         output_directory = self.database_path.parent / "plots"
-        script = SRC_DIRECTORY / "eda_benchmark" / "evaluation" / "run_database_evaluation.py"
+        script = (SRC_DIRECTORY / "eda_benchmark" / "evaluation"
+                  / "matching_evaluation" / "run_matching_evaluation.py")
         with patch.object(sys, "argv", [
             str(script), "--database", str(self.database_path),
             "--plots-directory", str(output_directory),
@@ -269,7 +329,7 @@ class DatabaseEvaluationTest(unittest.TestCase):
         self.assertEqual(len(load_saved_matchings(self.database_path)[0].pairs), 2)
 
     def test_exports_current_csv_columns_with_signal_id_second(self) -> None:
-        run_database_evaluation(self.database_path)
+        run_matching_evaluation(self.database_path)
         output_path = Path(self.temporary_directory.name) / "valutazioni.csv"
 
         summary = export_evaluations_csv(self.database_path, output_path)
@@ -285,7 +345,7 @@ class DatabaseEvaluationTest(unittest.TestCase):
         self.assertEqual(summary.tool_counts, (("NeuroKit2", 1),))
 
     def test_export_rejects_database_as_output_without_changing_it(self) -> None:
-        run_database_evaluation(self.database_path)
+        run_matching_evaluation(self.database_path)
         original_bytes = self.database_path.read_bytes()
 
         with self.assertRaisesRegex(ValueError, "diverso dal database"):
@@ -298,7 +358,7 @@ class DatabaseEvaluationTest(unittest.TestCase):
             )
 
     def test_export_rejects_hard_link_to_database(self) -> None:
-        run_database_evaluation(self.database_path)
+        run_matching_evaluation(self.database_path)
         alias_path = Path(self.temporary_directory.name) / "alias.csv"
         try:
             os.link(self.database_path, alias_path)

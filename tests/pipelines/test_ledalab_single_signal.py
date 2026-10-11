@@ -17,11 +17,12 @@ import numpy as np
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from eda_benchmark.pipelines.common import load_signal, save_results  # noqa: E402
+from eda_benchmark.pipelines.common_tool.common_tool import load_signal, save_results  # noqa: E402
 from eda_benchmark.pipelines.ledalab.run_single_signal import (  # noqa: E402
     read_detections,
     run_ledalab,
-    run_ledalab_cda_batch,
+    run_ledalab_batch,
+    run_single_signal,
     write_ledalab_input,
 )
 
@@ -218,12 +219,14 @@ class LedalabSingleSignalTest(unittest.TestCase):
             "eda_benchmark.pipelines.ledalab.run_single_signal.subprocess.run",
             return_value=completed,
         ) as mocked_run:
-            log = run_ledalab_cda_batch(
-                manifest_path, summary_path, ledalab_directory, "matlab", 0.01, 3,
+            log = run_ledalab_batch(
+                manifest_path, summary_path, ledalab_directory, "matlab", 0.01,
+                algorithm="CDA", optimize_initial_values=3,
             )
 
         command = mocked_run.call_args.args[0][-1]
-        self.assertIn("run_ledalab_cda_batch", command)
+        self.assertIn("run_ledalab_batch", command)
+        self.assertIn("'CDA'", command)
         self.assertIn("ledalab''s tools", command)
         self.assertIn(", 3);", command)
         self.assertEqual(mocked_run.call_args.kwargs["cwd"], self.dataset_directory)
@@ -247,16 +250,16 @@ class LedalabSingleSignalTest(unittest.TestCase):
                     return_value=completed,
                 ):
                     with self.assertRaisesRegex(RuntimeError, message):
-                        run_ledalab_cda_batch(
+                        run_ledalab_batch(
                             self.dataset_directory / "manifest.csv", summary_path,
-                            ledalab_directory, "matlab", 0.01, 2,
+                            ledalab_directory, "matlab", 0.01, algorithm="CDA",
                         )
 
     def test_rejects_invalid_parameters_before_starting_matlab(self) -> None:
         ledalab_directory = self.dataset_directory / "ledalab"
         ledalab_directory.mkdir()
         (ledalab_directory / "Ledalab.m").touch()
-        for runner in (run_ledalab, run_ledalab_cda_batch):
+        for runner in (run_ledalab, run_ledalab_batch):
             for threshold, optimization in ((float("nan"), 2), (-0.01, 2), (0.01, True), (0.01, -1)):
                 with self.subTest(runner=runner.__name__, threshold=threshold, optimization=optimization):
                     with patch(
@@ -267,9 +270,47 @@ class LedalabSingleSignalTest(unittest.TestCase):
                                 self.dataset_directory / "input.csv",
                                 self.dataset_directory / "output.csv",
                                 ledalab_directory, "matlab", threshold,
+                                algorithm="CDA",
                                 optimize_initial_values=optimization,
                             )
                         mocked_run.assert_not_called()
+
+    def test_ttp_ignores_cda_optimization_parameters(self) -> None:
+        ledalab_directory = self.dataset_directory / "ledalab"
+        ledalab_directory.mkdir()
+        (ledalab_directory / "Ledalab.m").touch()
+        output_path = self.dataset_directory / "events.csv"
+        output_path.write_text("peak_sample,peak_time_s,amplitude_us\n", encoding="utf-8")
+        completed = subprocess.CompletedProcess(
+            args=[], returncode=0,
+            stdout="LEDALAB_VERSION=V3.4.9\nLEDALAB_PROCESSING_MS=12.5\n", stderr="",
+        )
+        for runner in (run_ledalab, run_ledalab_batch):
+            with self.subTest(runner=runner.__name__):
+                with patch(
+                    "eda_benchmark.pipelines.ledalab.run_single_signal.find_matlab",
+                    return_value="matlab",
+                ), patch(
+                    "eda_benchmark.pipelines.ledalab.run_single_signal.subprocess.run",
+                    return_value=completed,
+                ) as matlab:
+                    runner(
+                        self.dataset_directory / "input.csv", output_path,
+                        ledalab_directory, "matlab", 0.01,
+                        algorithm="TTP", optimize_initial_values="IGNORATO",
+                    )
+                self.assertNotIn("IGNORATO", matlab.call_args.args[0][-1])
+
+    def test_single_signal_rejects_unsupported_algorithm_before_creating_outputs(self) -> None:
+        output_directory = self.dataset_directory / "invalid-algorithm"
+        with patch("eda_benchmark.pipelines.ledalab.run_single_signal.subprocess.run") as matlab:
+            with self.assertRaisesRegex(ValueError, "Algoritmo Ledalab non supportato"):
+                run_single_signal(
+                    self.database_path, 1, output_directory, self.dataset_directory,
+                    "matlab", 0.01, algorithm="ALTRO",
+                )
+            matlab.assert_not_called()
+        self.assertFalse(output_directory.exists())
 
     def test_rejects_missing_processing_time_in_matlab_output(self) -> None:
         ledalab_directory = self.dataset_directory / "ledalab"

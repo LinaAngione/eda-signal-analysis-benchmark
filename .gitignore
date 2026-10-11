@@ -27,7 +27,7 @@ node_modules/
 ~$*
 
 # Earlier local database experiment
-src/eda_benchmark/database/singoloSegnale/
+src/eda_benchmark/data_management/singoloSegnale/
 
 # Generated data and results
 data/generated/**

@@ -1,0 +1,579 @@
+# API Python del database
+
+Questa pagina descrive le funzioni pubbliche di [`function_db.py`](function_db.py).
+Gli script le importano e le chiamano direttamente. Parametri e risultati sono
+oggetti Python: percorsi `Path`, liste, tuple e dataclass.
+
+## Convenzioni comuni
+
+- `database_path: Path`: percorso del database SQLite. È un parametro obbligatorio
+  nelle funzioni che accedono al database. Si può passare `DEFAULT_DATABASE_PATH`,
+  che identifica `data/generated/prototype/eda_dataset.sqlite3` nel progetto.
+- Gli identificativi sono quelli salvati nelle rispettive tabelle; i campioni
+  del segnale sono indicizzati da zero.
+- Frequenze in Hz, tempi dei picchi e tolleranze in secondi, tempi di elaborazione
+  in millisecondi, ampiezze in microsiemens (`uS`), SNR in decibel.
+- `None` rappresenta un valore assente o una metrica non definita, secondo il
+  significato del campo. Una funzione con ritorno `None` termina senza restituire
+  un risultato; un errore viene comunicato tramite un'eccezione.
+- Le letture materializzano i risultati in memoria e chiudono la connessione.
+  Le scritture collegate sono confermate nella stessa transazione. Un errore
+  nella transazione annulla le sue scritture e la connessione viene chiusa.
+- Le connessioni abilitano le chiavi esterne. Gli errori SQLite, per esempio
+  `sqlite3.OperationalError` o `sqlite3.IntegrityError`, vengono propagati al
+  chiamante. Le sezioni seguenti riportano anche gli errori specifici delle funzioni.
+- Il controllo dell'esistenza del database e' centralizzato in `open_database`:
+  un file assente genera `FileNotFoundError`. La creazione richiede `create=True`,
+  usato dall'inizializzatore del dataset.
+- Gli esempi assumono che `src` sia accessibile agli import Python, come già
+  avviene negli script del progetto.
+
+## Tipi restituiti e formati degli eventi
+
+| Tipo | Contenuto |
+| --- | --- |
+| `GroundTruthEvent` | Tupla `(numero_evento, peak_sample_gt, amplitude_gt_us)`. |
+| `Detection` | Tupla `(numero_evento, peak_sample, peak_time_s, amplitude_us)`. |
+| Evento per `save_generated_signal` | Tupla `(numero_evento, driver_sample, onset_sample_gt, peak_sample_gt, amplitude_gt_us)`. |
+| `DatabaseRow` | Riga `sqlite3.Row`, leggibile per nome del campo o per posizione. `dict(row)` la converte in un dizionario. |
+| `ToolConfiguration` | Dataclass immutabile con configurazione e parametri di un tool. |
+| `GenerationParameters` | Dataclass immutabile con scenario, seed e parametri di una generazione. |
+| `PeakEvent` | Dataclass immutabile `(event_id, event_number, peak_sample)`. |
+| `SavedMatching` | Dataclass immutabile con valutazione, eventi e coppie già salvate. |
+
+`ToolConfiguration` contiene:
+
+```text
+id_config_tool, tool_code, tool_name, configuration_name,
+tool_version, algorithm, sampling_rate_hz, parameters
+```
+
+`parameters` è un dizionario ottenuto dal JSON registrato nel database.
+
+`GenerationParameters` contiene:
+
+```text
+generation_id, scenario_code, seed, duration_s, fs,
+lambda_scr_s, lambda_art_s, snr_target_db
+```
+
+`lambda_art_s` e `snr_target_db` possono essere `None`.
+
+`SavedMatching` contiene:
+
+```text
+evaluation_id, signal_id, tool_configuration_id, tool_code,
+tool_name, algorithm, repetition, tolerance_seconds,
+ground_truth, detections, pairs
+```
+
+`ground_truth` e `detections` sono tuple di `PeakEvent`. Ogni elemento di `pairs`
+è `(id_evento_gt, id_evento_tool)`: sono identificativi del database, non posizioni
+nelle liste e non numeri progressivi degli eventi.
+
+## Lettura dei segnali e delle configurazioni
+
+### `load_signal_ids(database_path, signal_id)`
+
+- **Descrizione:** restituisce gli identificativi dei segnali con generazione
+  `COMPLETATA`.
+- **Parametri:** `database_path: Path`; `signal_id: int | None`. Passare `None`
+  per leggere tutti i segnali completati.
+- **Valore restituito:** `list[int]`, ordinata per ID quando si richiedono tutti
+  i segnali; per un singolo segnale restituisce `[signal_id]`.
+- **Errori:** `RuntimeError` se non trova segnali completati con il filtro richiesto.
+
+```python
+signal_ids = load_signal_ids(DEFAULT_DATABASE_PATH, None)
+```
+
+### `load_signal_metadata(database_path, signal_id)`
+
+- **Descrizione:** legge metadati ed eventi ground truth di un segnale.
+- **Parametri:** `database_path: Path`; `signal_id: int`.
+- **Valore restituito:** `(signal_row, ground_truth_rows)`. `signal_row` è
+  `(codice_scenario, frequenza_campionamento_hz, numero_campioni, percorso_file,
+  id_generazione)` oppure `None` se il segnale non esiste o la generazione non è
+  completata. `ground_truth_rows` è una lista di `GroundTruthEvent`, ordinata per
+  numero evento.
+- **Effetti:** sola lettura. Non carica i vettori NPZ; per ottenere anche i
+  vettori si usa `pipelines.common_tool.common_tool.load_signal`.
+
+```python
+metadata, ground_truth = load_signal_metadata(DEFAULT_DATABASE_PATH, 1)
+if metadata is not None:
+    scenario, fs, samples, npz_path, generation_id = metadata
+```
+
+### `load_dataset_characteristics(database_path)`
+
+- **Descrizione:** legge in sola lettura, nello stesso snapshot, tutti i segnali
+  con generazione `COMPLETATA` e i relativi eventi SCR ground truth.
+- **Valore restituito:** `(signals, events)`, due liste di `DatabaseRow`.
+  `signals` contiene identificativi, scenario, descrizione, durata, frequenza,
+  numero di campioni, conteggio salvato nella generazione e `numero_picchi_gt`
+  calcolato contando le righe degli eventi. Include i segnali senza eventi con
+  conteggio zero. `events` contiene ID, segnale, numero evento, campione del
+  picco e ampiezza teorica in microsiemens.
+- **Errori:** `ValueError` se il controllo delle chiavi esterne rileva violazioni.
+  Se non esistono segnali completati, restituisce due liste vuote.
+- **Uso:** statistiche descrittive e grafici del dataset, separati dalle metriche
+  di valutazione dei tool.
+
+### `load_configurations(database_path, requested_tool_codes)`
+
+- **Descrizione:** legge tutte le configurazioni associate ai tool richiesti.
+- **Parametri:** `database_path: Path`; `requested_tool_codes: tuple[str, ...]`,
+  per esempio `("LEDALAB", "NEUROKIT2")`.
+- **Valore restituito:** `list[ToolConfiguration]`, ordinata per codice tool e
+  ID della configurazione. Ledalab può avere configurazioni separate TTP e CDA.
+- **Errori:** `RuntimeError` se manca una configurazione per uno dei codici
+  richiesti; gli errori di decodifica JSON dei parametri vengono propagati.
+
+```python
+configurations = load_configurations(
+    DEFAULT_DATABASE_PATH, ("LEDALAB", "NEUROKIT2"),
+)
+```
+
+### `validate_sampling_rates(database_path, configurations, signal_ids)`
+
+- **Descrizione:** verifica che ciascuna configurazione tool dichiari la stessa
+  frequenza di campionamento di ciascun segnale richiesto.
+- **Parametri:** `database_path: Path`; `configurations: list[ToolConfiguration]`;
+  `signal_ids: list[int]`, contenente ID esistenti.
+- **Valore restituito:** `None` se le frequenze coincidono, con tolleranza
+  assoluta di `1e-9` Hz.
+- **Errori:** `ValueError` in caso di frequenze incoerenti; `KeyError` se una
+  configurazione viene confrontata con un ID segnale non trovato.
+- **Effetti:** sola lettura; non ricampiona i segnali.
+
+## Generazioni e salvataggio dei segnali
+
+### `create_missing_generations(database_path)`
+
+- **Descrizione:** crea le righe di generazione mancanti fino al numero previsto
+  per ciascuno scenario. Ogni nuova riga ha stato `IN_CORSO` e seed deterministico
+  `id_config_edart * 1_000_000 + indice_generazione`.
+- **Parametri:** `database_path: Path`.
+- **Valore restituito:** `list[int]` con gli ID delle sole generazioni create;
+  `[]` se tutte le righe previste esistono già.
+- **Errori:** `RuntimeError` se non sono presenti configurazioni EDArt.
+- **Effetti:** inserisce tutte le righe mancanti in una transazione. Non genera
+  vettori, immagini o eventi SCR.
+
+### `pending_generation_ids(database_path)`
+
+- **Descrizione:** legge le generazioni in stato `IN_CORSO` che non hanno ancora
+  un segnale associato.
+- **Parametri:** `database_path: Path`.
+- **Valore restituito:** `list[int]` ordinata per ID; `[]` se non ci sono
+  generazioni in attesa. Le generazioni `FALLITA` non sono incluse.
+- **Effetti:** sola lettura.
+
+### `read_generation_parameters(database_path, generation_id)`
+
+- **Descrizione:** legge i parametri necessari per generare un singolo segnale.
+- **Parametri:** `database_path: Path`; `generation_id: int`.
+- **Valore restituito:** `GenerationParameters`.
+- **Errori:** `ValueError` se la generazione non esiste o non è in stato `IN_CORSO`.
+- **Effetti:** sola lettura.
+
+### `save_generated_signal(database_path, generation_id, expected_samples, npz_path, image_path, events, effective_snr, artifact_count)`
+
+- **Descrizione:** registra metadati del segnale ed eventi GT e completa la
+  generazione, aggiornandone SNR e conteggi.
+- **Parametri:** `database_path: Path`; `generation_id: int`;
+  `expected_samples: int`; `npz_path: str` e `image_path: str`, con i percorsi
+  relativi alla cartella del database; `events: list[tuple[int, int, int, int,
+  float]]` nel formato indicato sopra; `effective_snr: float | None`;
+  `artifact_count: int`.
+- **Valore restituito:** `int`, ID del nuovo segnale.
+- **Errori:** `RuntimeError` se la generazione non può passare da `IN_CORSO` a
+  `COMPLETATA`; errori SQLite se dati, unicità o relazioni non rispettano lo schema.
+- **Effetti:** salvataggio atomico di segnale, eventi e stato della generazione.
+  NPZ e PNG devono essere già stati prodotti dallo script del generatore.
+  La funzione non scrive né elimina file e non esegue la validazione numerica
+  dei vettori o degli eventi effettuata dal generatore.
+
+### `mark_generation_failed(database_path, generation_id, error)`
+
+- **Descrizione:** registra una generazione fallita e il messaggio dell'errore.
+- **Parametri:** `database_path: Path`; `generation_id: int`; `error: Exception`.
+- **Valore restituito:** `None`.
+- **Effetti:** aggiorna soltanto generazioni ancora `IN_CORSO`, imposta
+  `FALLITA` e svuota SNR e conteggi. Se l'ID non esiste o lo stato è diverso,
+  l'aggiornamento non modifica righe. Non rimuove file.
+
+## Registrazione delle configurazioni
+
+### `save_scenarios(database_path, scenarios)`
+
+- **Descrizione:** inserisce gli scenari EDArt mancanti e verifica quelli già
+  presenti senza sovrascriverli.
+- **Parametri:** `database_path: Path`; `scenarios: list[dict[str, Any]]`.
+  Ogni dizionario contiene `codice_scenario`, `descrizione`,
+  `numero_segnali_previsti`, `durata_s`, `frequenza_campionamento_hz`,
+  `lambda_scr_s`, `lambda_art_s` e `snr_target_db`.
+- **Valore restituito:** `(created, existing_count)`, due interi con i conteggi
+  degli scenari creati e già presenti tra quelli richiesti.
+- **Errori:** `FileNotFoundError` se il database non esiste; `ValueError` se uno
+  scenario esistente ha valori diversi; `RuntimeError` se il totale finale nel
+  database non è di 10 configurazioni e 100 segnali previsti.
+- **Effetti:** una transazione per tutti gli scenari. La funzione mantiene i
+  vincoli del dataset concordato; lo script `dataset.insert_scenario`
+  prepara i dieci scenari da passarle.
+
+### `save_tool_configurations(database_path, configurations)`
+
+- **Descrizione:** inserisce le configurazioni tool mancanti e verifica quelle
+  già registrate.
+- **Parametri:** `database_path: Path`;
+  `configurations: list[tuple[str, str, tuple[Any, ...]]]`. Ogni elemento è
+  `(tool_code, configuration_name, values)`, dove `values` segue l'ordine di
+  `TOOL_CONFIGURATION_COLUMNS`:
+
+  ```text
+  nome_configurazione, versione_tool, algoritmo, frequenza_campionamento_hz,
+  campo_picco, campo_ampiezza, parametri_json, ambiente_json, note
+  ```
+
+  Il nome in `values` deve corrispondere a `configuration_name`. I due campi
+  JSON devono essere già serializzati come stringhe; lo script
+  `benchmark.insert_tool_configurations` prepara questo formato.
+- **Valore restituito:** `(created, existing)`, due interi.
+- **Errori:** `FileNotFoundError` se il database non esiste; `RuntimeError` se
+  un tool non è registrato; `ValueError` se una configurazione esistente ha
+  valori diversi.
+- **Effetti:** inserimento atomico dell'intero gruppo di configurazioni.
+
+### `save_evaluation_configuration(database_path, name, tolerance, strategy, note)`
+
+- **Descrizione:** registra una configurazione di valutazione o verifica che
+  quella già presente abbia gli stessi valori.
+- **Parametri:** `database_path: Path`; `name: str`; `tolerance: float`, in
+  secondi; `strategy: str`; `note: str`.
+- **Valore restituito:** `(configuration_id, created)`, con ID intero e
+  booleano `True` per una nuova configurazione, `False` per una già presente.
+- **Errori:** `FileNotFoundError` se il database non esiste; `ValueError` se
+  il nome identifica una configurazione con valori differenti.
+- **Effetti:** inserimento idempotente. La configurazione corrente viene
+  preparata da `benchmark.insert_matching_configuration`.
+
+## Ciclo di vita delle esecuzioni dei tool
+
+### `completed_execution_id(database_path, signal_id, configuration_id)`
+
+- **Descrizione:** cerca l'esecuzione completata di un tool su un segnale,
+  limitatamente alla ripetizione numero 1.
+- **Parametri:** `database_path: Path`; `signal_id: int`;
+  `configuration_id: int`, ID della configurazione tool.
+- **Valore restituito:** `int | None`: ID dell'esecuzione oppure `None` se non
+  esiste una ripetizione 1 completata per quella coppia.
+- **Effetti:** sola lettura.
+
+### `begin_execution(database_path, signal_id, configuration_id, output_path)`
+
+- **Descrizione:** crea o riavvia la ripetizione numero 1 dell'esecuzione.
+- **Parametri:** `database_path: Path`; `signal_id: int`;
+  `configuration_id: int`; `output_path: Path`, percorso dell'output previsto.
+- **Valore restituito:** `(execution_id, should_run)`. `should_run` è `False`
+  se l'esecuzione è già `COMPLETATA`; negli altri casi è `True`.
+- **Effetti:** quando deve partire, imposta `IN_CORSO`, registra l'inizio e
+  il percorso dell'output. Al riavvio elimina le precedenti rilevazioni e
+  svuota fine, tempo ed errore. Una già completata viene conservata.
+  Non avvia MATLAB o NeuroKit2 e non crea i file di output.
+
+### `complete_execution(database_path, execution_id, elapsed_ms, result_path, detections)`
+
+- **Descrizione:** salva le rilevazioni di un'esecuzione e la completa.
+- **Parametri:** `database_path: Path`; `execution_id: int`, ID esistente;
+  `elapsed_ms: float`; `result_path: Path`, percorso del risultato già prodotto;
+  `detections: list[Detection]`.
+- **Valore restituito:** `None`.
+- **Errori:** `ValueError` se le rilevazioni non superano `validate_detections`;
+  errori SQLite se i dati non rispettano lo schema.
+- **Effetti:** sostituisce gli eventi dell'esecuzione, salva tempo e percorso,
+  registra la fine, imposta `COMPLETATA` e cancella il messaggio d'errore.
+  Tutte queste scritture sono nella stessa transazione. Il tempo del picco
+  viene conservato in `dati_originali_json`; non vengono create valutazioni.
+
+### `refresh_completed_timing(database_path, execution_id, started_at, elapsed_ms, result_path, detections)`
+
+- **Descrizione:** aggiorna la misura del tempo di un'esecuzione completata
+  quando la nuova analisi produce gli stessi eventi salvati.
+- **Parametri:** `database_path: Path`; `execution_id: int`; `started_at: str`,
+  data ISO 8601 dell'inizio; `elapsed_ms: float`; `result_path: Path`;
+  `detections: list[Detection]`.
+- **Valore restituito:** `None`.
+- **Errori:** `ValueError` se gli eventi sono invalidi, se il tempo è negativo
+  o non finito oppure se numero, campione del picco o ampiezza differiscono
+  da quelli salvati. `RuntimeError` se l'esecuzione non è più `COMPLETATA`.
+- **Effetti:** aggiorna inizio, fine, durata e percorso dell'output; conserva
+  eventi, abbinamenti e valutazioni. Il confronto usa l'uguaglianza esatta di
+  numero evento, campione e ampiezza, dopo aver validato le rilevazioni.
+
+### `fail_execution(database_path, execution_id, error)`
+
+- **Descrizione:** registra il fallimento di un'esecuzione.
+- **Parametri:** `database_path: Path`; `execution_id: int`, ID dell'esecuzione
+  avviata; `error: Exception`.
+- **Valore restituito:** `None`.
+- **Effetti:** elimina le rilevazioni dell'esecuzione, imposta `FALLITA`,
+  registra fine e messaggio d'errore e svuota il tempo di elaborazione.
+  L'intera operazione è nella stessa transazione.
+
+### `validate_detections(detections)`
+
+- **Descrizione:** controlla la struttura delle rilevazioni prima del salvataggio.
+- **Parametri:** `detections: list[Detection]`.
+- **Valore restituito:** `None`; una lista vuota è ammessa.
+- **Errori:** `ValueError` se i numeri evento non sono consecutivi da 1,
+  i campioni del picco sono duplicati o negativi, i tempi sono negativi o non
+  finiti oppure le ampiezze sono non finite o minori o uguali a zero.
+- **Effetti:** non accede al database. Non controlla il limite superiore del
+  campione rispetto alla lunghezza del segnale né la corrispondenza tempo/campione.
+
+## Lettura e aggiornamento delle valutazioni
+
+### `load_evaluations(database_path)`
+
+- **Descrizione:** legge le metriche per tutte le valutazioni disponibili,
+  arricchite con tool, scenario e dati della generazione.
+- **Parametri:** `database_path: Path`.
+- **Valore restituito:** `list[DatabaseRow]`; `[]` se non ci sono valutazioni.
+  Le righe sono ordinate per nome tool, codice scenario, indice generazione
+  e ID valutazione. I campi restituiti sono:
+
+  ```text
+  id_valutazione, id_segnale, id_config_valutazione, nome_tool, id_config_tool,
+  frequenza_campionamento_hz, tempo_esecuzione_ms, codice_scenario,
+  snr_effettivo_db, numero_scr_effettivo, numero_artefatti_effettivo,
+  numero_eventi_gt, numero_eventi_tool, veri_positivi, falsi_positivi,
+  falsi_negativi, precisione, recall, f1_score,
+  mae_picco_s, rmse_picco_s, bias_picco_s,
+  mae_ampiezza_us, rmse_ampiezza_us, bias_ampiezza_us
+  ```
+
+- **Effetti:** sola lettura. Non esporta file CSV e non ricalcola il matching.
+
+```python
+evaluations = load_evaluations(DEFAULT_DATABASE_PATH)
+records = [dict(row) for row in evaluations]
+```
+
+### `load_event_counts(database_path, evaluation_name)`
+
+- **Descrizione:** legge i conteggi GT e tool per la configurazione di
+  valutazione richiesta, usati dai grafici Bland-Altman.
+- **Parametri:** `database_path: Path`; `evaluation_name: str`.
+- **Valore restituito:** `list[DatabaseRow]`, con campi `id_config_tool`,
+  `id_config_valutazione`, `id_segnale`, `nome_tool`, `algoritmo`,
+  `numero_eventi_gt`, `numero_eventi_tool`. L'ordine è per configurazione tool
+  e segnale; restituisce `[]` se non trova valutazioni.
+- **Effetti:** sola lettura. Se esistono più ripetizioni valutate per lo stesso
+  segnale/configurazione, vengono restituite più righe; il grafico verifica
+  separatamente l'indipendenza dei punti.
+
+### `load_performance_metrics(database_path, evaluation_name)`
+
+- **Descrizione:** legge i dati necessari alle heatmap F1 e PPV da un unico
+  snapshot del database.
+- **Parametri:** `database_path: Path`; `evaluation_name: str`.
+- **Valore restituito:** `(configurations, scenarios, metric_rows)`, tre liste
+  di `DatabaseRow`:
+  - `configurations`: `id_config_tool`, `nome_tool`, `algoritmo`,
+    `nome_configurazione`, `versione_tool`; comprende tutte le configurazioni.
+  - `scenarios`: `id_config_edart`, `codice_scenario`, `descrizione`;
+    comprende tutti gli scenari.
+  - `metric_rows`: `id_config_tool`, `id_config_edart`, `f1_score`, `ppv`;
+    contiene solo le valutazioni richieste. `ppv` corrisponde a `precisione`.
+- **Errori:** `ValueError` se il nome della configurazione di valutazione non
+  esiste. Le liste possono essere vuote quando non ci sono dati associati.
+- **Effetti:** sola lettura. Non aggrega le metriche e non disegna le heatmap.
+
+### `load_saved_matchings(database_path, evaluation_name=DEFAULT_EVALUATION_NAME, signal_id=None, tool_configuration_id=None)`
+
+- **Descrizione:** legge valutazioni, eventi e coppie di matching già salvate,
+  limitatamente alle esecuzioni `COMPLETATA`.
+- **Parametri:** `database_path: Path`; `evaluation_name: str`, predefinito
+  `"LIU_HARALICK_2002_TOL_0_5S"`; `signal_id: int | None` e
+  `tool_configuration_id: int | None`, filtri opzionali. `None` non applica
+  quel filtro.
+- **Valore restituito:** `list[SavedMatching]`, ordinata per segnale,
+  configurazione tool e numero ripetizione.
+- **Errori:** `FileNotFoundError` se il database non esiste; `ValueError` se
+  nessuna valutazione salvata corrisponde ai filtri, anche quando il nome richiesto
+  non esiste.
+- **Effetti:** sola lettura; non ricalcola il matching.
+
+### `recalculate_evaluations(database_path, configuration_name, expected_strategy, evaluate_events)`
+
+- **Descrizione:** crea o aggiorna le valutazioni di tutte le esecuzioni
+  completate e sostituisce i loro abbinamenti. Il calcolo delle coppie viene
+  fornito dal chiamante.
+- **Parametri:** `database_path: Path`; `configuration_name: str`;
+  `expected_strategy: str`; `evaluate_events`, funzione con questa firma:
+
+  ```python
+  def evaluate_events(
+      ground_truth: list[tuple[int, int]],
+      detections: list[tuple[int, int]],
+      tolerance_seconds: float,
+      sampling_rate_hz: float,
+  ) -> list[tuple[int, int]]:
+      ...
+  ```
+
+  Ogni evento in ingresso è `(id_evento, campione_picco)`. La funzione deve
+  restituire coppie `(id_evento_gt, id_evento_tool)` valide per quella esecuzione.
+  Il valutatore del progetto converte la tolleranza in campioni e applica il
+  matching Liu-Haralick uno a uno. La funzione fornita non deve avviare altri
+  accessi al database mentre questa transazione è aperta.
+- **Valore restituito:** `int`, numero delle esecuzioni valutate.
+- **Errori:** `RuntimeError` se la configurazione non esiste o non ci sono
+  esecuzioni completate; `ValueError` se la strategia registrata differisce da
+  `expected_strategy`; vengono propagati anche gli errori del calcolo e di SQLite.
+- **Effetti:** una sola transazione, aperta con `BEGIN IMMEDIATE`, per l'intero
+  gruppo. Un errore annulla anche i salvataggi delle esecuzioni già elaborate.
+  Conserva gli ID delle valutazioni esistenti e ne aggiorna la data. Non modifica
+  eventi GT o rilevazioni dei tool. Le metriche rimangono derivate dalle viste SQL.
+
+## Dati per i validatori
+
+### `load_dataset_validation_data(database_path)`
+
+- **Descrizione:** legge in memoria i dati che `dataset.validate_dataset`
+  usa per controllare dataset, NPZ e PNG.
+- **Parametri:** `database_path: Path`.
+- **Valore restituito:** `dict[str, Any]` con queste chiavi:
+  - `configurations`: righe `(id_config_edart, codice_scenario,
+    numero_segnali_previsti, frequenza_campionamento_hz, snr_target_db, lambda_art_s)`.
+  - `generations`: righe `(id_generazione, id_config_edart, indice_generazione,
+    stato, snr_effettivo_db, numero_scr_effettivo, numero_artefatti_effettivo,
+    id_segnale, numero_campioni, percorso_file, percorso_immagine)`.
+  - `foreign_key_violations`: righe di `PRAGMA foreign_key_check`; `[]` se le
+    relazioni sono valide.
+  - `events`: righe `(id_segnale, driver_sample, peak_sample_gt)`, ordinate
+    per segnale e numero evento.
+- **Effetti:** sola lettura. Non apre i file NPZ/PNG e non verifica da sola
+  che il dataset contenga 100 segnali validi: questi controlli sono nel validatore.
+
+### `load_tool_validation_data(database_path)`
+
+- **Descrizione:** controlla la presenza delle tabelle e delle viste dei tool
+  e legge i dati usati da `main.validate_tool_database`.
+- **Parametri:** `database_path: Path`.
+- **Valore restituito:** `dict[str, Any]` con queste chiavi:
+  - `foreign_key_violations`: righe di `PRAGMA foreign_key_check`.
+  - `tool_codes`: righe a un campo con il codice del tool.
+  - `event_columns`: righe di `PRAGMA table_info(evento_scr_tool)`.
+  - `configurations`: righe `(id_config_tool, parametri_json, ambiente_json)`.
+  - `events`: righe `(id_esecuzione_tool, numero_evento, peak_sample, numero_campioni)`.
+  - `incoherent_matches`: righe a un campo con gli ID degli abbinamenti
+    incompatibili con segnale, esecuzione o tolleranza.
+  - `metrics`: righe `(id_valutazione, numero_eventi_gt, numero_eventi_tool,
+    veri_positivi, falsi_positivi, falsi_negativi, precisione, richiamo, f1_score)`.
+  - `counts`: dizionario dei conteggi delle sette tabelle dello schema tool.
+- **Errori:** `ValueError` se le tabelle richieste o le viste di valutazione
+  sono assenti.
+- **Effetti:** sola lettura. I controlli sui valori, sui JSON e sulle formule
+  delle metriche vengono completati dal validatore.
+
+## Connessioni e funzioni di supporto
+
+### `open_database(database_path, *, read_only=False, create=False)`
+
+- **Descrizione:** fornisce una connessione SQLite gestita da un blocco `with`.
+  È usata internamente dalle funzioni DB e dagli inizializzatori dello schema.
+- **Parametri:** `database_path: Path`; `read_only: bool`, parametro nominato
+  opzionale con valore predefinito `False`; `create: bool`, anch'esso nominato
+  e predefinito a `False`, permette la creazione solo durante l'inizializzazione.
+- **Valore restituito:** context manager che espone una `sqlite3.Connection`
+  valida all'interno del blocco.
+- **Errori:** `FileNotFoundError` se il database non esiste e la creazione non
+  e' richiesta. Gli errori SQLite durante apertura, query o commit vengono
+  propagati. Con `read_only=True` un database assente non viene mai creato e le
+  scritture vengono rifiutate. Con `create=True` e `read_only=False` SQLite puo'
+  creare un database assente se la cartella esiste; la funzione non crea cartelle
+  o tabelle.
+- **Effetti:** abilita le chiavi esterne, conferma o annulla la transazione e
+  chiude sempre la connessione, anche in caso di errore durante il commit.
+  In sola lettura apre una transazione per mantenere lo stesso snapshot tra
+  più query. Connessioni e cursori non vanno conservati dopo il blocco.
+
+### `utc_now()`
+
+- **Descrizione:** produce la data corrente UTC per gli stati delle esecuzioni.
+- **Parametri:** nessuno.
+- **Valore restituito:** stringa ISO 8601 con millisecondi e fuso UTC, per esempio
+  `"2026-10-11T10:30:00.123+00:00"`.
+- **Effetti:** non accede al database.
+
+### `stored_output_path(result_path)`
+
+- **Descrizione:** prepara un percorso da conservare nel database.
+- **Parametri:** `result_path: Path`.
+- **Valore restituito:** `str`: percorso relativo al root del progetto, con
+  separatori `/`, quando il file è al suo interno; percorso assoluto negli altri
+  casi.
+- **Effetti:** non accede al database e non crea o verifica l'esistenza del file.
+
+## Esempio di lettura
+
+```python
+from eda_benchmark.data_management.function_db.function_db import (
+    DEFAULT_DATABASE_PATH,
+    load_configurations,
+    load_signal_ids,
+    load_signal_metadata,
+    validate_sampling_rates,
+)
+
+database_path = DEFAULT_DATABASE_PATH
+signal_ids = load_signal_ids(database_path, None)
+configurations = load_configurations(database_path, ("NEUROKIT2", "LEDALAB"))
+validate_sampling_rates(database_path, configurations, signal_ids)
+
+metadata, ground_truth = load_signal_metadata(database_path, signal_ids[0])
+print(metadata)
+print(f"Eventi ground truth: {len(ground_truth)}")
+```
+
+Ogni chiamata apre e chiude autonomamente la propria connessione. Le
+elaborazioni dei segnali avvengono dopo il recupero dei dati.
+
+## Esempio del ciclo di un'esecuzione
+
+```python
+from pathlib import Path
+from eda_benchmark.data_management.function_db.function_db import (
+    begin_execution,
+    complete_execution,
+    fail_execution,
+)
+
+output_path = Path("results/tool_outputs/esempio/result.json")
+execution_id, should_run = begin_execution(
+    database_path, signal_id, configuration_id, output_path,
+)
+
+if should_run:
+    try:
+        # Questa funzione rappresenta il runner: analizza il segnale e salva
+        # il risultato su file, restituendo anche rilevazioni e tempo in memoria.
+        result_path, detections, elapsed_ms = analizza_e_salva_output()
+        complete_execution(
+            database_path, execution_id, elapsed_ms, result_path, detections,
+        )
+    except Exception as error:
+        fail_execution(database_path, execution_id, error)
+        raise
+```
+
+`analizza_e_salva_output` è un segnaposto, non una funzione del modulo DB;
+`signal_id` e `configuration_id` devono provenire dai dati registrati.
+Il runner effettivo del progetto segue questo flusso in
+[`pipelines/common_tool/run_tool_benchmark.py`](../../pipelines/common_tool/run_tool_benchmark.py).
+Le tre chiamate rappresentano tre operazioni distinte, ciascuna con la propria
+transazione; il tool lavora senza una connessione DB aperta.

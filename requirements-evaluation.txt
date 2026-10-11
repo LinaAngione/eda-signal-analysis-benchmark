@@ -1,3 +1,2 @@
-# Dipendenze delle due implementazioni confrontate per il matching SCR.
+# Dipendenza dell'implementazione SciPy del matching SCR Liu-Haralick.
 scipy==1.18.1
-networkx==3.6.1

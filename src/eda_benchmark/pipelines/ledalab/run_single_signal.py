@@ -16,7 +16,7 @@ SRC_DIRECTORY = Path(__file__).resolve().parents[3]
 if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
 
-from eda_benchmark.pipelines.common import (  # noqa: E402
+from eda_benchmark.pipelines.common_tool.common_tool import (  # noqa: E402
     DEFAULT_DATABASE_PATH,
     PROJECT_ROOT,
     PipelineResult,
@@ -35,7 +35,23 @@ MATLAB_HELPER_PATHS = {
     "TTP": Path(__file__).with_name("run_ledalab_ttp.m"),
     "CDA": Path(__file__).with_name("run_ledalab_cda.m"),
 }
-MATLAB_CDA_BATCH_HELPER_PATH = Path(__file__).with_name("run_ledalab_cda_batch.m")
+MATLAB_BATCH_HELPER_PATH = Path(__file__).with_name("run_ledalab_batch.m")
+
+
+def validate_ledalab_algorithm(
+    algorithm: str,
+    parameters: dict[str, object] | None = None,
+) -> str:
+    """Normalizza TTP/CDA e verifica l'eventuale metodo registrato nel database."""
+
+    algorithm = algorithm.upper()
+    if algorithm not in MATLAB_HELPER_PATHS:
+        raise ValueError(f"Algoritmo Ledalab non supportato: {algorithm}.")
+    if parameters is not None:
+        expected_method = {"TTP": "none", "CDA": "CDA"}
+        if parameters["analysis_method"] != expected_method[algorithm]:
+            raise ValueError(f"Metodo di analisi incoerente per Ledalab {algorithm}.")
+    return algorithm
 
 
 def write_ledalab_input(
@@ -81,6 +97,7 @@ def _validate_ledalab_parameters(
     ledalab_directory: Path,
     helper_path: Path,
     amplitude_min_us: float,
+    algorithm: str,
     optimize_initial_values: int,
 ) -> Path:
     """Controlla installazione, helper e parametri per entrambe le modalita'."""
@@ -92,7 +109,7 @@ def _validate_ledalab_parameters(
         raise FileNotFoundError(f"Helper MATLAB non trovato: {helper_path}")
     if amplitude_min_us < 0 or not np.isfinite(amplitude_min_us):
         raise ValueError("La soglia di ampiezza deve essere finita e non negativa.")
-    if (
+    if algorithm == "CDA" and (
         isinstance(optimize_initial_values, bool)
         or not isinstance(optimize_initial_values, int)
         or optimize_initial_values < 0
@@ -148,12 +165,10 @@ def run_ledalab(
 ) -> tuple[str, float, str]:
     """Avvia Ledalab e legge dal log il tempo della sola elaborazione."""
 
-    algorithm = algorithm.upper()
-    if algorithm not in MATLAB_HELPER_PATHS:
-        raise ValueError(f"Algoritmo Ledalab non supportato: {algorithm}.")
+    algorithm = validate_ledalab_algorithm(algorithm)
     helper_path = MATLAB_HELPER_PATHS[algorithm]
     ledalab_directory = _validate_ledalab_parameters(
-        ledalab_directory, helper_path, amplitude_min_us, optimize_initial_values,
+        ledalab_directory, helper_path, amplitude_min_us, algorithm, optimize_initial_values,
     )
     helper_arguments = (
         f"'{matlab_quote(input_path)}', "
@@ -184,30 +199,34 @@ def run_ledalab(
     return version_match.group(1).strip(), processing_ms, execution_log
 
 
-def run_ledalab_cda_batch(
+def run_ledalab_batch(
     manifest_path: Path,
     summary_path: Path,
     ledalab_directory: Path,
     matlab_executable: str,
     amplitude_min_us: float,
-    optimize_initial_values: int,
+    algorithm: str = "TTP",
+    optimize_initial_values: int = 2,
 ) -> str:
-    """Esegue piu' analisi CDA in una singola sessione MATLAB."""
+    """Esegue piu' analisi TTP o CDA in una singola sessione MATLAB."""
 
+    algorithm = validate_ledalab_algorithm(algorithm)
     ledalab_directory = _validate_ledalab_parameters(
-        ledalab_directory, MATLAB_CDA_BATCH_HELPER_PATH,
-        amplitude_min_us, optimize_initial_values,
+        ledalab_directory, MATLAB_BATCH_HELPER_PATH,
+        amplitude_min_us, algorithm, optimize_initial_values,
     )
 
     helper_arguments = (
         f"'{matlab_quote(manifest_path)}', "
         f"'{matlab_quote(summary_path)}', "
         f"'{matlab_quote(ledalab_directory)}', "
-        f"{amplitude_min_us:.17g}, {optimize_initial_values}"
+        f"'{algorithm}', {amplitude_min_us:.17g}"
     )
+    if algorithm == "CDA":
+        helper_arguments += f", {optimize_initial_values}"
     return _run_matlab_helper(
-        MATLAB_CDA_BATCH_HELPER_PATH, helper_arguments, summary_path,
-        matlab_executable, analysis_name="Ledalab CDA batch",
+        MATLAB_BATCH_HELPER_PATH, helper_arguments, summary_path,
+        matlab_executable, analysis_name=f"Ledalab {algorithm} batch",
     )
 
 
@@ -244,9 +263,7 @@ def run_single_signal(
 ) -> PipelineResult:
     """Esegue la prova e restituisce percorso, eventi, versione e tempo."""
 
-    algorithm = algorithm.upper()
-    if algorithm not in MATLAB_HELPER_PATHS:
-        raise ValueError(f"Algoritmo Ledalab non supportato: {algorithm}.")
+    algorithm = validate_ledalab_algorithm(algorithm)
     output_directory.mkdir(parents=True, exist_ok=True)
     input_path = output_directory / "ledalab_input.txt"
     events_path = output_directory / f"ledalab_{algorithm.lower()}.csv"
