@@ -28,15 +28,15 @@ from eda_benchmark.pipelines.ledalab.run_single_signal import (  # noqa: E402
     run_ledalab_cda_batch,
     write_ledalab_input,
 )
-from eda_benchmark.pipelines.run_tool_benchmark import (  # noqa: E402
+from eda_benchmark.pipelines.executions import (  # noqa: E402
     ExecutionSummary,
     ToolConfiguration,
-    _begin_execution,
-    _complete_execution,
-    _fail_execution,
-    _load_configurations,
-    _load_signal_ids,
-    _validate_sampling_rates,
+    begin_execution,
+    complete_execution,
+    fail_execution,
+    load_configurations,
+    load_signal_ids,
+    validate_sampling_rates,
 )
 
 
@@ -55,7 +55,7 @@ class PreparedExecution:
 
 
 def _load_cda_configuration(database_path: Path) -> ToolConfiguration:
-    configurations = _load_configurations(database_path, ("LEDALAB",))
+    configurations = load_configurations(database_path, ("LEDALAB",))
     matches = [item for item in configurations if item.algorithm.upper() == "CDA"]
     if len(matches) != 1:
         raise RuntimeError(
@@ -91,8 +91,8 @@ def run_cda_database(
 
     database_path = database_path.resolve()
     configuration = _load_cda_configuration(database_path)
-    signal_ids = _load_signal_ids(database_path, None)
-    _validate_sampling_rates(database_path, [configuration], signal_ids)
+    signal_ids = load_signal_ids(database_path, None)
+    validate_sampling_rates(database_path, [configuration], signal_ids)
     parameters = configuration.parameters
     amplitude_min_us = float(parameters["amplitude_min_us"])
     optimize_initial_values = int(parameters["optimize_initial_values"])
@@ -121,7 +121,7 @@ def run_cda_database(
             / configuration.configuration_name
             / f"signal_{signal_id:04d}"
         )
-        execution_id, should_run = _begin_execution(
+        execution_id, should_run = begin_execution(
             database_path,
             signal_id,
             configuration.id_config_tool,
@@ -131,9 +131,14 @@ def run_cda_database(
             summary = summary.add("skipped")
             continue
         try:
-            observed_eda, sampling_rate_hz, scenario_code, ground_truth = load_signal(
-                database_path, signal_id
-            )
+            (
+                observed_eda,
+                _phasic_gt,
+                sampling_rate_hz,
+                scenario_code,
+                _generation_id,
+                ground_truth,
+            ) = load_signal(database_path, signal_id)
             output_directory.mkdir(parents=True, exist_ok=True)
             input_path = output_directory / "ledalab_input.txt"
             raw_events_path = output_directory / "ledalab_cda.csv"
@@ -153,7 +158,7 @@ def run_cda_database(
                 (signal_id, str(input_path.resolve()), str(raw_events_path.resolve()))
             )
         except Exception as error:
-            _fail_execution(database_path, execution_id, error)
+            fail_execution(database_path, execution_id, error)
             summary = summary.add("failed")
 
     if not prepared:
@@ -177,7 +182,7 @@ def run_cda_database(
         outcomes = _read_batch_summary(summary_path)
     except Exception as error:
         for item in prepared:
-            _fail_execution(database_path, item.execution_id, error)
+            fail_execution(database_path, item.execution_id, error)
             summary = summary.add("failed")
         raise
 
@@ -218,7 +223,7 @@ def run_cda_database(
                     "batch_log": str(log_path.resolve()),
                 },
             )
-            _complete_execution(
+            complete_execution(
                 database_path,
                 item.execution_id,
                 elapsed_ms,
@@ -226,7 +231,7 @@ def run_cda_database(
                 detections,
             )
         except Exception as error:
-            _fail_execution(database_path, item.execution_id, error)
+            fail_execution(database_path, item.execution_id, error)
             summary = summary.add("failed")
             print(
                 f"[{position}/{len(prepared)}] LEDALAB CDA segnale "
