@@ -193,3 +193,40 @@ The signed temporal error is always `tool peak - ground-truth peak`, so a
 positive bias indicates a late detection. Temporal errors are undefined when
 there are no matched pairs and are therefore represented as `None` in Python
 and `NULL` in SQLite.
+
+## Signal plots with saved matches
+
+Running `run_database_evaluation.py` as a script now saves additional matching
+plots after the database transaction completes. The original signal-generation
+plots and `save_signal_plot` are unchanged. Use `--skip-plots` to run only the
+database evaluation, or `--plots-directory` to choose another destination.
+
+To draw the existing evaluations without recalculating any matching:
+
+```powershell
+python src/eda_benchmark/evaluation/plot_matching.py
+```
+
+The default destination is `results/evaluation/event_matching/plots`. Each
+`signal_0001`, `signal_0002`, etc. folder contains a PNG for each saved tool
+evaluation. The filename includes the tool configuration and evaluation ID so
+different algorithms, repetitions and evaluation configurations stay distinct.
+
+Each figure contains the observed EDA and the ground-truth phasic component,
+with the stored peak pairs connected on both panels. Blue circles identify
+matched ground-truth events, green crosses matched tool detections, orange
+triangles false negatives and red crosses false positives. The phasic-panel
+labels show the ground-truth event number followed by the tool event number.
+Marker heights are sampled from the displayed curve; they are not the native
+SCR amplitudes reported by the tools. Ground-truth peak times remain the
+theoretical event times, including where overlapping SCRs merge visually.
+
+To plot a single signal or tool configuration:
+
+```powershell
+python src/eda_benchmark/evaluation/plot_matching.py --signal-id 1
+python src/eda_benchmark/evaluation/plot_matching.py --signal-id 1 --tool-config-id 3
+```
+
+`--database`, `--output-directory` and `--evaluation-name` allow plotting another
+saved evaluation, such as the separate 0.7-second comparison database.

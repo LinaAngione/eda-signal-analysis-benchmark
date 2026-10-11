@@ -251,10 +251,14 @@ def run_single_signal(
     input_path = output_directory / "ledalab_input.txt"
     events_path = output_directory / f"ledalab_{algorithm.lower()}.csv"
 
-    observed_eda, sampling_rate_hz, scenario_code, ground_truth = load_signal(
-        database_path,
-        signal_id,
-    )
+    (
+        observed_eda,
+        _phasic_gt,
+        sampling_rate_hz,
+        scenario_code,
+        _generation_id,
+        ground_truth,
+    ) = load_signal(database_path, signal_id)
     write_ledalab_input(input_path, observed_eda, sampling_rate_hz)
     version, elapsed_ms, execution_log = run_ledalab(
         input_path,

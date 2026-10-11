@@ -21,8 +21,8 @@ Detection = tuple[int, int, float, float]
 def load_signal(
     database_path: Path,
     signal_id: int,
-) -> tuple[np.ndarray, float, str, list[GroundTruthEvent]]:
-    """Legge il segnale, la frequenza, lo scenario e la ground truth."""
+) -> tuple[np.ndarray, np.ndarray, float, str, int, list[GroundTruthEvent]]:
+    """Legge segnale, fasica GT, frequenza, scenario, generazione ed eventi GT."""
 
     database_path = database_path.resolve()
     if not database_path.is_file():
@@ -36,7 +36,8 @@ def load_signal(
                 ce.codice_scenario,
                 ce.frequenza_campionamento_hz,
                 s.numero_campioni,
-                s.percorso_file
+                s.percorso_file,
+                g.id_generazione
             FROM segnale_eda AS s
             JOIN generazione AS g ON g.id_generazione = s.id_generazione
             JOIN configurazione_edart AS ce
@@ -58,7 +59,13 @@ def load_signal(
     if signal_row is None:
         raise ValueError(f"Segnale {signal_id} non trovato.")
 
-    scenario_code, sampling_rate_hz, number_samples, relative_npz_path = signal_row
+    (
+        scenario_code,
+        sampling_rate_hz,
+        number_samples,
+        relative_npz_path,
+        generation_id,
+    ) = signal_row
     dataset_directory = database_path.parent
     npz_path = (dataset_directory / relative_npz_path).resolve()
     if not npz_path.is_relative_to(dataset_directory):
@@ -69,10 +76,15 @@ def load_signal(
     with np.load(npz_path) as npz_data:
         if "observed_eda" not in npz_data:
             raise ValueError(f"observed_eda assente in {npz_path.name}.")
+        if "phasic_gt" not in npz_data:
+            raise ValueError(f"phasic_gt assente in {npz_path.name}.")
         observed_eda = np.asarray(npz_data["observed_eda"], dtype=float).copy()
+        phasic_gt = np.asarray(npz_data["phasic_gt"], dtype=float).copy()
 
     if observed_eda.shape != (number_samples,) or not np.all(np.isfinite(observed_eda)):
         raise ValueError("Il vettore observed_eda non e' valido.")
+    if phasic_gt.shape != (number_samples,) or not np.all(np.isfinite(phasic_gt)):
+        raise ValueError("Il vettore phasic_gt non e' valido.")
     if sampling_rate_hz <= 0:
         raise ValueError("Frequenza di campionamento non valida.")
 
@@ -84,7 +96,14 @@ def load_signal(
     if event_numbers != list(range(1, len(ground_truth) + 1)):
         raise ValueError("Numerazione degli eventi ground truth non consecutiva.")
 
-    return observed_eda, float(sampling_rate_hz), str(scenario_code), ground_truth
+    return (
+        observed_eda,
+        phasic_gt,
+        float(sampling_rate_hz),
+        str(scenario_code),
+        int(generation_id),
+        ground_truth,
+    )
 
 
 def write_csv(output_path: Path, header: list[str], rows: list[tuple]) -> None:

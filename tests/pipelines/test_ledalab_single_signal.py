@@ -34,6 +34,7 @@ class LedalabSingleSignalTest(unittest.TestCase):
         np.savez_compressed(
             signal_directory / "signal.npz",
             observed_eda=np.array([1.0, 1.1, 1.4, 1.2], dtype=float),
+            phasic_gt=np.array([0.0, 0.1, 0.4, 0.2], dtype=float),
         )
 
         with closing(sqlite3.connect(self.database_path)) as connection:
@@ -75,17 +76,23 @@ class LedalabSingleSignalTest(unittest.TestCase):
         self.temporary_directory.cleanup()
 
     def test_loads_signal_and_writes_ledalab_input(self) -> None:
-        observed_eda, sampling_rate_hz, scenario_code, ground_truth = load_signal(
-            self.database_path,
-            1,
-        )
+        (
+            observed_eda,
+            phasic_gt,
+            sampling_rate_hz,
+            scenario_code,
+            generation_id,
+            ground_truth,
+        ) = load_signal(self.database_path, 1)
         input_path = self.dataset_directory / "ledalab_input.txt"
         write_ledalab_input(input_path, observed_eda, sampling_rate_hz)
 
         written = np.loadtxt(input_path)
         np.testing.assert_allclose(written[:, 0], [0.0, 0.5, 1.0, 1.5])
         np.testing.assert_allclose(written[:, 1], observed_eda)
+        np.testing.assert_allclose(phasic_gt, [0.0, 0.1, 0.4, 0.2])
         self.assertEqual(scenario_code, "SCN_TEST")
+        self.assertEqual(generation_id, 1)
         self.assertEqual(ground_truth, [(1, 2, 0.4)])
 
     def test_reads_detections_and_saves_results(self) -> None:

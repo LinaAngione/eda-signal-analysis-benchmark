@@ -102,10 +102,14 @@ def run_single_signal(
     matplotlib_cache.mkdir(parents=True, exist_ok=True)
     os.environ.setdefault("MPLCONFIGDIR", str(matplotlib_cache))
 
-    observed_eda, sampling_rate_hz, scenario_code, ground_truth = load_signal(
-        database_path,
-        signal_id,
-    )
+    (
+        observed_eda,
+        _phasic_gt,
+        sampling_rate_hz,
+        scenario_code,
+        _generation_id,
+        ground_truth,
+    ) = load_signal(database_path, signal_id)
     detections, version, elapsed_ms = run_neurokit2(
         observed_eda,
         sampling_rate_hz,

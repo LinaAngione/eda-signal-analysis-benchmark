@@ -6,11 +6,16 @@ import csv
 import contextlib
 import io
 import os
+import runpy
 import sqlite3
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+from PIL import Image
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -35,6 +40,10 @@ from eda_benchmark.evaluation.export_evaluations_csv import (  # noqa: E402
 )
 from eda_benchmark.evaluation.run_database_evaluation import (  # noqa: E402
     run_database_evaluation,
+)
+from eda_benchmark.evaluation.plot_matching import (  # noqa: E402
+    create_matching_plots,
+    load_saved_matchings,
 )
 
 
@@ -181,6 +190,83 @@ class DatabaseEvaluationTest(unittest.TestCase):
         self.assertAlmostEqual(metrics[3], 2 / 3)
         self.assertEqual(metrics[4], 1.0)
         self.assertEqual(metrics[5], 0.8)
+
+    def _write_signal_npz_for_plot(self) -> None:
+        signal_path = self.database_path.parent / "signals" / "test.npz"
+        signal_path.parent.mkdir(exist_ok=True)
+        samples = np.arange(100, dtype=float)
+        phasic = (
+            0.5 * np.exp(-((samples - 20) / 5) ** 2)
+            + 0.4 * np.exp(-((samples - 40) / 5) ** 2)
+        )
+        np.savez_compressed(signal_path, observed_eda=1.0 + phasic, phasic_gt=phasic)
+
+    def test_plots_stored_pairs_without_recomputing_or_changing_database(self) -> None:
+        run_database_evaluation(self.database_path)
+        self._write_signal_npz_for_plot()
+        with contextlib.closing(self.connect()) as connection, connection:
+            # Conserva una sola coppia, anche se il matching ne troverebbe due.
+            connection.execute("DELETE FROM abbinamento_evento WHERE id_evento_gt = 1")
+            stored_pairs = connection.execute(
+                "SELECT id_evento_gt, id_evento_tool FROM abbinamento_evento"
+            ).fetchall()
+        original_bytes = self.database_path.read_bytes()
+
+        matchings = load_saved_matchings(self.database_path)
+        self.assertEqual(len(matchings), 1)
+        self.assertEqual(matchings[0].pairs, tuple(stored_pairs))
+        self.assertEqual(len(matchings[0].ground_truth), 2)
+        self.assertEqual(len(matchings[0].detections), 3)
+        output_directory = self.database_path.parent / "plots"
+        paths = create_matching_plots(self.database_path, output_directory)
+
+        self.assertEqual(len(paths), 1)
+        self.assertEqual(paths[0].parent, output_directory / "signal_0001")
+        with Image.open(paths[0]) as image:
+            self.assertEqual(image.format, "PNG")
+            self.assertGreaterEqual(image.width, 2000)
+            image.verify()
+        self.assertEqual(self.database_path.read_bytes(), original_bytes)
+        with contextlib.closing(self.connect()) as connection:
+            self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
+
+    def test_plots_evaluation_without_matched_pairs(self) -> None:
+        run_database_evaluation(self.database_path)
+        self._write_signal_npz_for_plot()
+        with contextlib.closing(self.connect()) as connection, connection:
+            connection.execute("DELETE FROM abbinamento_evento")
+        matching = load_saved_matchings(self.database_path)[0]
+        self.assertEqual(matching.pairs, ())
+        paths = create_matching_plots(
+            self.database_path, self.database_path.parent / "plots",
+        )
+        self.assertEqual(len(paths), 1)
+        self.assertTrue(paths[0].is_file())
+
+    def test_matching_plot_filters_do_not_include_other_evaluations(self) -> None:
+        run_database_evaluation(self.database_path)
+        matching = load_saved_matchings(self.database_path)[0]
+        filtered = load_saved_matchings(
+            self.database_path, signal_id=1,
+            tool_configuration_id=matching.tool_configuration_id,
+        )
+        self.assertEqual(filtered, [matching])
+        with self.assertRaisesRegex(ValueError, "Nessuna valutazione salvata"):
+            load_saved_matchings(self.database_path, signal_id=999)
+        with self.assertRaisesRegex(ValueError, "Nessuna valutazione salvata"):
+            load_saved_matchings(self.database_path, tool_configuration_id=999)
+
+    def test_evaluation_script_creates_plots_after_saving_matching(self) -> None:
+        self._write_signal_npz_for_plot()
+        output_directory = self.database_path.parent / "plots"
+        script = SRC_DIRECTORY / "eda_benchmark" / "evaluation" / "run_database_evaluation.py"
+        with patch.object(sys, "argv", [
+            str(script), "--database", str(self.database_path),
+            "--plots-directory", str(output_directory),
+        ]), contextlib.redirect_stdout(io.StringIO()):
+            runpy.run_path(str(script), run_name="__main__")
+        self.assertEqual(len(list((output_directory / "signal_0001").glob("*.png"))), 1)
+        self.assertEqual(len(load_saved_matchings(self.database_path)[0].pairs), 2)
 
     def test_exports_current_csv_columns_with_signal_id_second(self) -> None:
         run_database_evaluation(self.database_path)

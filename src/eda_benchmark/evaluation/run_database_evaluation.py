@@ -27,6 +27,11 @@ from eda_benchmark.evaluation.event_matching import (
     tolerance_seconds_to_samples,
 )
 
+from eda_benchmark.evaluation.plot_matching import (
+    DEFAULT_PLOTS_DIRECTORY,
+    create_matching_plots,
+)
+
 
 @dataclass(frozen=True)
 class DatabaseEvaluationSummary:
@@ -198,6 +203,14 @@ def parse_arguments() -> argparse.Namespace:
         )
     )
     parser.add_argument("--database", type=Path, default=DEFAULT_DATABASE_PATH)
+    parser.add_argument(
+        "--plots-directory", type=Path, default=DEFAULT_PLOTS_DIRECTORY,
+        help="Cartella dei nuovi grafici con gli abbinamenti, divisi per segnale.",
+    )
+    parser.add_argument(
+        "--skip-plots", action="store_true",
+        help="Calcola e salva soltanto il matching nel database.",
+    )
     return parser.parse_args()
 
 
@@ -211,3 +224,7 @@ if __name__ == "__main__":
         f"esecuzioni={result.evaluations}, TP={result.matches}, "
         f"FP={result.false_positives}, FN={result.false_negatives}."
     )
+    if not arguments.skip_plots:
+        # Il matching e' gia' stato salvato e la transazione e' conclusa.
+        paths = create_matching_plots(arguments.database, arguments.plots_directory)
+        print(f"Creati {len(paths)} grafici in {arguments.plots_directory.resolve()}.")
