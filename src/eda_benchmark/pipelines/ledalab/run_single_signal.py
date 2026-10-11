@@ -19,6 +19,7 @@ if str(SRC_DIRECTORY) not in sys.path:
 from eda_benchmark.pipelines.common import (  # noqa: E402
     DEFAULT_DATABASE_PATH,
     PROJECT_ROOT,
+    PipelineResult,
     load_signal,
     save_results,
 )
@@ -76,21 +77,14 @@ def find_matlab(executable: str) -> str:
     )
 
 
-def run_ledalab(
-    input_path: Path,
-    output_path: Path,
+def _validate_ledalab_parameters(
     ledalab_directory: Path,
-    matlab_executable: str,
+    helper_path: Path,
     amplitude_min_us: float,
-    algorithm: str = "TTP",
-    optimize_initial_values: int = 2,
-) -> tuple[str, float, str]:
-    """Avvia Ledalab e legge dal log il tempo della sola elaborazione."""
+    optimize_initial_values: int,
+) -> Path:
+    """Controlla installazione, helper e parametri per entrambe le modalita'."""
 
-    algorithm = algorithm.upper()
-    if algorithm not in MATLAB_HELPER_PATHS:
-        raise ValueError(f"Algoritmo Ledalab non supportato: {algorithm}.")
-    helper_path = MATLAB_HELPER_PATHS[algorithm]
     ledalab_directory = ledalab_directory.resolve()
     if not (ledalab_directory / "Ledalab.m").is_file():
         raise FileNotFoundError(f"Ledalab.m non trovato in {ledalab_directory}.")
@@ -106,15 +100,18 @@ def run_ledalab(
         raise ValueError(
             "Il numero di valori iniziali CDA deve essere un intero non negativo."
         )
+    return ledalab_directory
 
-    helper_arguments = (
-        f"'{matlab_quote(input_path)}', "
-        f"'{matlab_quote(output_path)}', "
-        f"'{matlab_quote(ledalab_directory)}', "
-        f"{amplitude_min_us:.17g}"
-    )
-    if algorithm == "CDA":
-        helper_arguments += f", {optimize_initial_values}"
+
+def _run_matlab_helper(
+    helper_path: Path,
+    helper_arguments: str,
+    output_path: Path,
+    matlab_executable: str,
+    analysis_name: str = "Ledalab",
+) -> str:
+    """Avvia l'helper MATLAB, raccoglie il log e verifica il file prodotto."""
+
     matlab_command = (
         f"addpath('{matlab_quote(helper_path.parent)}'); "
         f"{helper_path.stem}({helper_arguments});"
@@ -134,9 +131,41 @@ def run_ledalab(
     )
 
     if completed.returncode != 0:
-        raise RuntimeError(f"Ledalab non ha completato l'analisi.\n{execution_log}")
+        raise RuntimeError(f"{analysis_name} non ha completato l'analisi.\n{execution_log}")
     if not output_path.is_file():
-        raise RuntimeError(f"Ledalab non ha creato {output_path}.")
+        raise RuntimeError(f"{analysis_name} non ha creato {output_path}.")
+    return execution_log
+
+
+def run_ledalab(
+    input_path: Path,
+    output_path: Path,
+    ledalab_directory: Path,
+    matlab_executable: str,
+    amplitude_min_us: float,
+    algorithm: str = "TTP",
+    optimize_initial_values: int = 2,
+) -> tuple[str, float, str]:
+    """Avvia Ledalab e legge dal log il tempo della sola elaborazione."""
+
+    algorithm = algorithm.upper()
+    if algorithm not in MATLAB_HELPER_PATHS:
+        raise ValueError(f"Algoritmo Ledalab non supportato: {algorithm}.")
+    helper_path = MATLAB_HELPER_PATHS[algorithm]
+    ledalab_directory = _validate_ledalab_parameters(
+        ledalab_directory, helper_path, amplitude_min_us, optimize_initial_values,
+    )
+    helper_arguments = (
+        f"'{matlab_quote(input_path)}', "
+        f"'{matlab_quote(output_path)}', "
+        f"'{matlab_quote(ledalab_directory)}', "
+        f"{amplitude_min_us:.17g}"
+    )
+    if algorithm == "CDA":
+        helper_arguments += f", {optimize_initial_values}"
+    execution_log = _run_matlab_helper(
+        helper_path, helper_arguments, output_path, matlab_executable,
+    )
 
     version_match = re.search(r"LEDALAB_VERSION=([^\r\n]+)", execution_log)
     if version_match is None:
@@ -165,50 +194,21 @@ def run_ledalab_cda_batch(
 ) -> str:
     """Esegue piu' analisi CDA in una singola sessione MATLAB."""
 
-    ledalab_directory = ledalab_directory.resolve()
-    if not (ledalab_directory / "Ledalab.m").is_file():
-        raise FileNotFoundError(f"Ledalab.m non trovato in {ledalab_directory}.")
-    if not MATLAB_CDA_BATCH_HELPER_PATH.is_file():
-        raise FileNotFoundError(
-            f"Helper MATLAB non trovato: {MATLAB_CDA_BATCH_HELPER_PATH}"
-        )
-    if amplitude_min_us < 0 or not np.isfinite(amplitude_min_us):
-        raise ValueError("La soglia di ampiezza deve essere finita e non negativa.")
-    if (
-        isinstance(optimize_initial_values, bool)
-        or not isinstance(optimize_initial_values, int)
-        or optimize_initial_values < 0
-    ):
-        raise ValueError(
-            "Il numero di valori iniziali CDA deve essere un intero non negativo."
-        )
+    ledalab_directory = _validate_ledalab_parameters(
+        ledalab_directory, MATLAB_CDA_BATCH_HELPER_PATH,
+        amplitude_min_us, optimize_initial_values,
+    )
 
-    matlab_command = (
-        f"addpath('{matlab_quote(MATLAB_CDA_BATCH_HELPER_PATH.parent)}'); "
-        f"run_ledalab_cda_batch('{matlab_quote(manifest_path)}', "
+    helper_arguments = (
+        f"'{matlab_quote(manifest_path)}', "
         f"'{matlab_quote(summary_path)}', "
         f"'{matlab_quote(ledalab_directory)}', "
-        f"{amplitude_min_us:.17g}, {optimize_initial_values});"
+        f"{amplitude_min_us:.17g}, {optimize_initial_values}"
     )
-    completed = subprocess.run(
-        [find_matlab(matlab_executable), "-batch", matlab_command],
-        cwd=summary_path.parent,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
+    return _run_matlab_helper(
+        MATLAB_CDA_BATCH_HELPER_PATH, helper_arguments, summary_path,
+        matlab_executable, analysis_name="Ledalab CDA batch",
     )
-    execution_log = "\n".join(
-        part.strip() for part in (completed.stdout, completed.stderr) if part.strip()
-    )
-    if completed.returncode != 0:
-        raise RuntimeError(
-            f"Ledalab CDA batch non ha completato l'analisi.\n{execution_log}"
-        )
-    if not summary_path.is_file():
-        raise RuntimeError(f"Ledalab CDA batch non ha creato {summary_path}.")
-    return execution_log
 
 
 def read_detections(
@@ -241,8 +241,8 @@ def run_single_signal(
     amplitude_min_us: float,
     algorithm: str = "TTP",
     optimize_initial_values: int = 2,
-) -> Path:
-    """Esegue la prova completa su un singolo segnale."""
+) -> PipelineResult:
+    """Esegue la prova e restituisce percorso, eventi, versione e tempo."""
 
     algorithm = algorithm.upper()
     if algorithm not in MATLAB_HELPER_PATHS:
@@ -307,7 +307,7 @@ def run_single_signal(
         f"GT={len(ground_truth)}, Ledalab {algorithm}={len(detections)}"
     )
     print(f"Risultati salvati in: {output_directory}")
-    return result_path
+    return PipelineResult(result_path, detections, version, elapsed_ms)
 
 
 def main() -> None:

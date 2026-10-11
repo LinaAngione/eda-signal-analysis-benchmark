@@ -8,25 +8,23 @@ from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
-
 SRC_DIRECTORY = Path(__file__).resolve().parents[2]
 if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
 
-from eda_benchmark.database.main.init_tool_database import ( 
+from eda_benchmark.database.common import (
     DEFAULT_DATABASE_PATH,
     connect,
 )
-from eda_benchmark.database.main.insert_evaluation_configuration import ( 
+from eda_benchmark.database.main.insert_evaluation_configuration import (
     DEFAULT_EVALUATION_NAME,
     insert_evaluation_configuration,
 )
-from eda_benchmark.evaluation.event_matching import ( 
+from eda_benchmark.evaluation.event_matching import (
     LIU_HARALICK_STRATEGY,
     match_events_one_to_one,
     tolerance_seconds_to_samples,
 )
-
 from eda_benchmark.evaluation.plot_matching import (
     DEFAULT_PLOTS_DIRECTORY,
     create_matching_plots,
@@ -76,8 +74,7 @@ def apply_evaluation_configuration(
         if strategy != LIU_HARALICK_STRATEGY:
             raise ValueError(f"Strategia di matching non supportata: {strategy}")
 
-        executions = connection.execute(
-            """
+        executions = connection.execute("""
             SELECT e.id_esecuzione_tool, e.id_segnale,
                    ce.frequenza_campionamento_hz
             FROM esecuzione_tool AS e
@@ -90,8 +87,7 @@ def apply_evaluation_configuration(
             JOIN tool_eda AS t ON t.id_tool = ct.id_tool
             WHERE e.stato = 'COMPLETATA'
             ORDER BY t.codice_tool, e.id_segnale, e.numero_ripetizione
-            """
-        ).fetchall()
+            """).fetchall()
         if not executions:
             raise RuntimeError("Nessuna esecuzione tool completata da valutare.")
 

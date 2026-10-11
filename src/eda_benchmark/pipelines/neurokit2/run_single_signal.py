@@ -17,6 +17,7 @@ if str(SRC_DIRECTORY) not in sys.path:
 from eda_benchmark.pipelines.common import (  # noqa: E402
     DEFAULT_DATABASE_PATH,
     PROJECT_ROOT,
+    PipelineResult,
     load_signal,
     save_results,
 )
@@ -95,8 +96,8 @@ def run_single_signal(
     phasic_method: str = "highpass",
     phasic_cutoff_hz: float = 0.05,
     peaks_method: str = "neurokit",
-) -> Path:
-    """Esegue la prova completa su un singolo segnale."""
+) -> PipelineResult:
+    """Esegue la prova e restituisce percorso, eventi, versione e tempo."""
 
     matplotlib_cache = output_directory / ".matplotlib"
     matplotlib_cache.mkdir(parents=True, exist_ok=True)
@@ -161,7 +162,7 @@ def run_single_signal(
         f"GT={len(ground_truth)}, NeuroKit2={len(detections)}"
     )
     print(f"Risultati salvati in: {output_directory}")
-    return result_path
+    return PipelineResult(result_path, detections, version, elapsed_ms)
 
 
 def main() -> None:

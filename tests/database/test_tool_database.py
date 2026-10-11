@@ -25,8 +25,9 @@ from eda_benchmark.database.main.validate_tool_database import (  # noqa: E402
 from eda_benchmark.database.prototype.init_database import (  # noqa: E402
     initialize_database,
 )
+from eda_benchmark.pipelines.executions import refresh_completed_timing  # noqa: E402
+from eda_benchmark.pipelines.common import PipelineResult  # noqa: E402
 from eda_benchmark.pipelines.run_tool_benchmark import (  # noqa: E402
-    _refresh_completed_timing,
     TOOL_RUNNERS,
     run_benchmark,
 )
@@ -271,7 +272,7 @@ class ToolDatabaseTest(unittest.TestCase):
     def test_timing_refresh_preserves_events_and_matches(self) -> None:
         execution_id, evaluation_id, match_id = self.insert_example()
         result_path = Path(self.temporary_directory.name) / "new_result.json"
-        _refresh_completed_timing(
+        refresh_completed_timing(
             self.database_path,
             execution_id,
             "2026-09-28T12:00:00+00:00",
@@ -299,7 +300,7 @@ class ToolDatabaseTest(unittest.TestCase):
     def test_timing_refresh_rejects_changed_detections(self) -> None:
         execution_id, _, _ = self.insert_example()
         with self.assertRaisesRegex(ValueError, "sono cambiati"):
-            _refresh_completed_timing(
+            refresh_completed_timing(
                 self.database_path,
                 execution_id,
                 "2026-09-28T12:00:00+00:00",
@@ -401,6 +402,115 @@ class ToolDatabaseTest(unittest.TestCase):
             ).fetchall()
         self.assertEqual(execution, ("COMPLETATA", 10))
         self.assertEqual(matches, [(match_id,)])
+
+    def test_benchmark_skips_completed_execution_without_running(self) -> None:
+        self.insert_example()
+
+        def unexpected_runner(*args):
+            self.fail("Un'esecuzione completata non deve essere rilanciata.")
+
+        with patch.dict(TOOL_RUNNERS, {"NEUROKIT2": unexpected_runner}):
+            with contextlib.redirect_stdout(io.StringIO()):
+                summary = run_benchmark(
+                    self.database_path, ("NEUROKIT2",),
+                    Path(self.temporary_directory.name) / "outputs",
+                )
+        self.assertEqual((summary.completed, summary.skipped, summary.failed), (0, 1, 0))
+
+    def prepare_failed_execution(self) -> int:
+        execution_id, _, _ = self.insert_example()
+        with contextlib.closing(self.connect()) as connection, connection:
+            connection.execute("DELETE FROM valutazione_esecuzione")
+            connection.execute(
+                "UPDATE esecuzione_tool SET stato = 'FALLITA', "
+                "messaggio_errore = 'Errore precedente' WHERE id_esecuzione_tool = ?",
+                (execution_id,),
+            )
+        return execution_id
+
+    def test_benchmark_retries_failed_execution_with_results_in_memory(self) -> None:
+        execution_id = self.prepare_failed_execution()
+
+        def runner(database_path, signal_id, output_directory, *args):
+            output_directory.mkdir(parents=True)
+            result_path = output_directory / "result.json"
+            result_path.write_text("Questo file non deve essere riletto.", encoding="utf-8")
+            return PipelineResult(result_path, [(1, 21, 21 / 32, 0.6)], "test", 12.5)
+
+        with patch.dict(TOOL_RUNNERS, {"NEUROKIT2": runner}):
+            with contextlib.redirect_stdout(io.StringIO()):
+                summary = run_benchmark(
+                    self.database_path, ("NEUROKIT2",),
+                    Path(self.temporary_directory.name) / "outputs",
+                )
+        with contextlib.closing(self.connect()) as connection:
+            execution = connection.execute(
+                "SELECT stato, tempo_esecuzione_ms, messaggio_errore "
+                "FROM esecuzione_tool WHERE id_esecuzione_tool = ?", (execution_id,),
+            ).fetchone()
+            peaks = connection.execute(
+                "SELECT peak_sample FROM evento_scr_tool WHERE id_esecuzione_tool = ?",
+                (execution_id,),
+            ).fetchall()
+            self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
+        self.assertEqual(summary.completed, 1)
+        self.assertEqual(execution, ("COMPLETATA", 12.5, None))
+        self.assertEqual(peaks, [(21,)])
+
+    def test_benchmark_records_runner_failure_without_old_events(self) -> None:
+        execution_id = self.prepare_failed_execution()
+
+        def failing_runner(*args):
+            raise RuntimeError("Errore simulato")
+
+        with patch.dict(TOOL_RUNNERS, {"NEUROKIT2": failing_runner}):
+            with contextlib.redirect_stdout(io.StringIO()):
+                summary = run_benchmark(
+                    self.database_path, ("NEUROKIT2",),
+                    Path(self.temporary_directory.name) / "outputs",
+                )
+        with contextlib.closing(self.connect()) as connection:
+            execution = connection.execute(
+                "SELECT stato, tempo_esecuzione_ms, messaggio_errore "
+                "FROM esecuzione_tool WHERE id_esecuzione_tool = ?", (execution_id,),
+            ).fetchone()
+            count = connection.execute("SELECT COUNT(*) FROM evento_scr_tool").fetchone()[0]
+        self.assertEqual(summary.failed, 1)
+        self.assertEqual(execution, ("FALLITA", None, "RuntimeError: Errore simulato"))
+        self.assertEqual(count, 0)
+
+    def test_failed_timing_refresh_preserves_completed_evaluation(self) -> None:
+        execution_id, evaluation_id, match_id = self.insert_example()
+        with contextlib.closing(self.connect()) as connection, connection:
+            connection.execute(
+                "UPDATE configurazione_tool SET id_tool = "
+                "(SELECT id_tool FROM tool_eda WHERE codice_tool = 'LEDALAB')",
+            )
+
+        def failing_runner(*args):
+            raise RuntimeError("Errore simulato")
+
+        with patch.dict(TOOL_RUNNERS, {"LEDALAB": failing_runner}):
+            with contextlib.redirect_stdout(io.StringIO()):
+                summary = run_benchmark(
+                    self.database_path, ("LEDALAB",),
+                    Path(self.temporary_directory.name) / "outputs",
+                    refresh_ledalab_timing=True,
+                )
+        with contextlib.closing(self.connect()) as connection:
+            execution = connection.execute(
+                "SELECT stato, tempo_esecuzione_ms FROM esecuzione_tool "
+                "WHERE id_esecuzione_tool = ?", (execution_id,),
+            ).fetchone()
+            matches = connection.execute(
+                "SELECT id_abbinamento FROM abbinamento_evento WHERE id_valutazione = ?",
+                (evaluation_id,),
+            ).fetchall()
+            count = connection.execute("SELECT COUNT(*) FROM evento_scr_tool").fetchone()[0]
+        self.assertEqual(summary.failed, 1)
+        self.assertEqual(execution, ("COMPLETATA", 10))
+        self.assertEqual(matches, [(match_id,)])
+        self.assertEqual(count, 2)
 
 
 if __name__ == "__main__":

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import sqlite3
 import sys
 from contextlib import closing
 from dataclasses import dataclass
@@ -19,6 +18,7 @@ if str(SRC_DIRECTORY) not in sys.path:
 from eda_benchmark.database.main.insert_evaluation_configuration import (  # noqa: E402
     DEFAULT_EVALUATION_NAME,
 )
+from eda_benchmark.database.common import connect  # noqa: E402
 from eda_benchmark.pipelines.common import (  # noqa: E402
     DEFAULT_DATABASE_PATH,
     PROJECT_ROOT,
@@ -65,9 +65,7 @@ def load_saved_matchings(
     if not database_path.is_file():
         raise FileNotFoundError(f"Database non trovato: {database_path}")
 
-    database_uri = database_path.as_uri() + "?mode=ro"
-    with closing(sqlite3.connect(database_uri, uri=True)) as connection:
-        connection.execute("PRAGMA foreign_keys = ON")
+    with closing(connect(database_path, read_only=True)) as connection:
         evaluations = connection.execute(
             """
             SELECT v.id_valutazione, e.id_segnale, e.id_config_tool,

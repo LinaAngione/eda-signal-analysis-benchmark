@@ -13,6 +13,7 @@ import tempfile
 import textwrap
 from collections import defaultdict
 from contextlib import closing
+from dataclasses import dataclass
 from pathlib import Path
 
 
@@ -30,15 +31,16 @@ import numpy as np  # noqa: E402
 matplotlib.use("Agg")
 from matplotlib import pyplot as plt  # noqa: E402
 
-from eda_benchmark.database.main.init_tool_database import (  # noqa: E402
+from eda_benchmark.database.common import (  # noqa: E402
     DEFAULT_DATABASE_PATH,
+    PROJECT_ROOT,
+    connect,
 )
 from eda_benchmark.database.main.insert_evaluation_configuration import (  # noqa: E402
     DEFAULT_EVALUATION_NAME,
 )
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_OUTPUT_DIRECTORY = PROJECT_ROOT / "results" / "figures" / "f1_heatmap"
 
 CONFIGURATION_QUERY = """
@@ -74,8 +76,32 @@ ORDER BY m.id_config_tool, ce.id_config_edart, m.id_valutazione
 """
 
 
-def _database_uri(database_path: Path) -> str:
-    return f"file:{database_path.as_posix()}?mode=ro"
+@dataclass(frozen=True)
+class MetricSummary:
+    evaluations: int = 0
+    defined: int = 0
+    mean: float | None = None
+    median: float | None = None
+    standard_deviation: float | None = None
+
+
+def _summarize_scores(
+    scores: dict[tuple[int, int], list[float]],
+    evaluation_counts: dict[tuple[int, int], int],
+) -> dict[tuple[int, int], MetricSummary]:
+    """Calcola una volta i valori condivisi da CSV, matrice ed etichette."""
+
+    summaries = {}
+    for key, total in evaluation_counts.items():
+        values = scores.get(key, [])
+        summaries[key] = MetricSummary(
+            evaluations=total,
+            defined=len(values),
+            mean=statistics.fmean(values) if values else None,
+            median=statistics.median(values) if values else None,
+            standard_deviation=statistics.stdev(values) if len(values) > 1 else None,
+        )
+    return summaries
 
 
 def _wrap_label(value: str, width: int) -> str:
@@ -116,9 +142,8 @@ def create_performance_heatmaps(
     if output_directory == database_path:
         raise ValueError("La cartella di output non può coincidere con il database.")
 
-    with closing(sqlite3.connect(_database_uri(database_path), uri=True)) as connection:
+    with closing(connect(database_path, read_only=True)) as connection:
         connection.row_factory = sqlite3.Row
-        connection.execute("PRAGMA foreign_keys = ON")
 
         evaluation = connection.execute(
             """
@@ -196,12 +221,12 @@ def create_performance_heatmaps(
             ppv_summary_path,
         ),
     ):
+        summaries = _summarize_scores(values, evaluation_counts)
         _write_summary_csv(
             summary_path,
             configurations,
             scenarios,
-            values,
-            evaluation_counts,
+            summaries,
             evaluation_name,
             metric_key,
         )
@@ -209,8 +234,7 @@ def create_performance_heatmaps(
             image_path,
             configurations,
             scenarios,
-            values,
-            evaluation_counts,
+            summaries,
             evaluation_name,
             metric_label,
         )
@@ -227,8 +251,7 @@ def _write_summary_csv(
     output_path: Path,
     configurations: list[sqlite3.Row],
     scenarios: list[sqlite3.Row],
-    scores: dict[tuple[int, int], list[float]],
-    evaluation_counts: dict[tuple[int, int], int],
+    summaries: dict[tuple[int, int], MetricSummary],
     evaluation_name: str,
     metric_key: str,
 ) -> None:
@@ -254,11 +277,8 @@ def _write_summary_csv(
         writer.writeheader()
         for configuration in configurations:
             for scenario in scenarios:
-                values = scores.get(
-                    (configuration["id_config_tool"], scenario["id_config_edart"]),
-                    [],
-                )
                 key = (configuration["id_config_tool"], scenario["id_config_edart"])
+                summary = summaries.get(key, MetricSummary())
                 writer.writerow(
                     {
                         "id_config_tool": configuration["id_config_tool"],
@@ -269,12 +289,13 @@ def _write_summary_csv(
                         "id_config_edart": scenario["id_config_edart"],
                         "codice_scenario": scenario["codice_scenario"],
                         "scenario": scenario["descrizione"],
-                        "n_valutazioni": evaluation_counts.get(key, 0),
-                        "n_valori_definiti": len(values),
-                        "media": statistics.fmean(values) if values else "",
-                        "mediana": statistics.median(values) if values else "",
+                        "n_valutazioni": summary.evaluations,
+                        "n_valori_definiti": summary.defined,
+                        "media": summary.mean if summary.mean is not None else "",
+                        "mediana": summary.median if summary.median is not None else "",
                         "deviazione_standard": (
-                            statistics.stdev(values) if len(values) > 1 else ""
+                            summary.standard_deviation
+                            if summary.standard_deviation is not None else ""
                         ),
                         "metrica": metric_key,
                         "configurazione_valutazione": evaluation_name,
@@ -286,8 +307,7 @@ def _write_metric_heatmap(
     output_path: Path,
     configurations: list[sqlite3.Row],
     scenarios: list[sqlite3.Row],
-    scores: dict[tuple[int, int], list[float]],
-    evaluation_counts: dict[tuple[int, int], int],
+    summaries: dict[tuple[int, int], MetricSummary],
     evaluation_name: str,
     metric_label: str,
 ) -> None:
@@ -295,9 +315,9 @@ def _write_metric_heatmap(
     for row_index, configuration in enumerate(configurations):
         for column_index, scenario in enumerate(scenarios):
             key = (configuration["id_config_tool"], scenario["id_config_edart"])
-            values = scores.get(key, [])
-            if values:
-                matrix[row_index, column_index] = statistics.fmean(values)
+            summary = summaries.get(key, MetricSummary())
+            if summary.mean is not None:
+                matrix[row_index, column_index] = summary.mean
 
     color_map = plt.get_cmap("RdBu").copy()
     color_map.set_bad("#E2E5E9")
@@ -353,9 +373,9 @@ def _write_metric_heatmap(
         for row_index, configuration in enumerate(configurations):
             for column_index, scenario in enumerate(scenarios):
                 key = (configuration["id_config_tool"], scenario["id_config_edart"])
-                values = scores.get(key, [])
-                total_count = evaluation_counts.get(key, 0)
-                if not values:
+                summary = summaries.get(key, MetricSummary())
+                total_count = summary.evaluations
+                if summary.mean is None:
                     annotation = "—" if total_count == 0 else f"n.d.\n(0/{total_count})"
                     axis.text(
                         column_index,
@@ -368,7 +388,7 @@ def _write_metric_heatmap(
                     )
                     continue
 
-                mean_score = statistics.fmean(values)
+                mean_score = summary.mean
                 red, green, blue, _ = color_map(mean_score)
                 luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
                 text_color = "#111111" if luminance > 0.56 else "white"
@@ -376,9 +396,9 @@ def _write_metric_heatmap(
                     column_index,
                     row_index,
                     (
-                        f"{mean_score:.3f}\n(n={len(values)})"
-                        if len(values) == total_count
-                        else f"{mean_score:.3f}\n(n={len(values)}/{total_count})"
+                        f"{mean_score:.3f}\n(n={summary.defined})"
+                        if summary.defined == total_count
+                        else f"{mean_score:.3f}\n(n={summary.defined}/{total_count})"
                     ),
                     ha="center",
                     va="center",

@@ -3,6 +3,7 @@
 import csv
 import json
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -20,6 +21,7 @@ from eda_benchmark.pipelines.common import load_signal, save_results  # noqa: E4
 from eda_benchmark.pipelines.ledalab.run_single_signal import (  # noqa: E402
     read_detections,
     run_ledalab,
+    run_ledalab_cda_batch,
     write_ledalab_input,
 )
 
@@ -198,6 +200,76 @@ class LedalabSingleSignalTest(unittest.TestCase):
         self.assertIn(", 2);", matlab_command)
         self.assertEqual(version, "V3.4.9")
         self.assertEqual(processing_ms, 250.0)
+
+    def test_runs_cda_batch_with_requested_optimization(self) -> None:
+        ledalab_directory = self.dataset_directory / "ledalab's tools"
+        ledalab_directory.mkdir()
+        (ledalab_directory / "Ledalab.m").touch()
+        manifest_path = self.dataset_directory / "manifest.csv"
+        summary_path = self.dataset_directory / "summary.csv"
+        summary_path.write_text("signal_id,status\n1,COMPLETATA\n", encoding="utf-8")
+        completed = subprocess.CompletedProcess(
+            args=[], returncode=0, stdout="Analisi completata\n", stderr="Avviso\n",
+        )
+        with patch(
+            "eda_benchmark.pipelines.ledalab.run_single_signal.find_matlab",
+            return_value="matlab",
+        ), patch(
+            "eda_benchmark.pipelines.ledalab.run_single_signal.subprocess.run",
+            return_value=completed,
+        ) as mocked_run:
+            log = run_ledalab_cda_batch(
+                manifest_path, summary_path, ledalab_directory, "matlab", 0.01, 3,
+            )
+
+        command = mocked_run.call_args.args[0][-1]
+        self.assertIn("run_ledalab_cda_batch", command)
+        self.assertIn("ledalab''s tools", command)
+        self.assertIn(", 3);", command)
+        self.assertEqual(mocked_run.call_args.kwargs["cwd"], self.dataset_directory)
+        self.assertEqual(log, "Analisi completata\nAvviso")
+
+    def test_reports_cda_batch_process_and_missing_output_errors(self) -> None:
+        ledalab_directory = self.dataset_directory / "ledalab"
+        ledalab_directory.mkdir()
+        (ledalab_directory / "Ledalab.m").touch()
+        summary_path = self.dataset_directory / "missing_summary.csv"
+        for returncode, message in ((1, "Errore MATLAB"), (0, "missing_summary.csv")):
+            with self.subTest(returncode=returncode):
+                completed = subprocess.CompletedProcess(
+                    args=[], returncode=returncode, stdout="", stderr="Errore MATLAB",
+                )
+                with patch(
+                    "eda_benchmark.pipelines.ledalab.run_single_signal.find_matlab",
+                    return_value="matlab",
+                ), patch(
+                    "eda_benchmark.pipelines.ledalab.run_single_signal.subprocess.run",
+                    return_value=completed,
+                ):
+                    with self.assertRaisesRegex(RuntimeError, message):
+                        run_ledalab_cda_batch(
+                            self.dataset_directory / "manifest.csv", summary_path,
+                            ledalab_directory, "matlab", 0.01, 2,
+                        )
+
+    def test_rejects_invalid_parameters_before_starting_matlab(self) -> None:
+        ledalab_directory = self.dataset_directory / "ledalab"
+        ledalab_directory.mkdir()
+        (ledalab_directory / "Ledalab.m").touch()
+        for runner in (run_ledalab, run_ledalab_cda_batch):
+            for threshold, optimization in ((float("nan"), 2), (-0.01, 2), (0.01, True), (0.01, -1)):
+                with self.subTest(runner=runner.__name__, threshold=threshold, optimization=optimization):
+                    with patch(
+                        "eda_benchmark.pipelines.ledalab.run_single_signal.subprocess.run",
+                    ) as mocked_run:
+                        with self.assertRaises(ValueError):
+                            runner(
+                                self.dataset_directory / "input.csv",
+                                self.dataset_directory / "output.csv",
+                                ledalab_directory, "matlab", threshold,
+                                optimize_initial_values=optimization,
+                            )
+                        mocked_run.assert_not_called()
 
     def test_rejects_missing_processing_time_in_matlab_output(self) -> None:
         ledalab_directory = self.dataset_directory / "ledalab"

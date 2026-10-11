@@ -10,6 +10,10 @@ extraction.
   the initial `database/prototype/` and the complete `database/main/`.
 - `src/eda_benchmark/pipelines/common.py`: caricamento del segnale e salvataggio
   degli output condivisi da tutti i tool EDA.
+- `src/eda_benchmark/database/common.py`: connessione SQLite e percorso del
+  database, condivisi da generazione, pipeline e valutazioni.
+- `src/eda_benchmark/pipelines/executions.py`: configurazioni, stati delle
+  esecuzioni e registrazione dei risultati, usati dal benchmark e dal batch CDA.
 - `data/`: input, synthetic and processed data.
 - `results/`: generated tables, figures and reports.
 - `tests/`: automated tests.
@@ -18,8 +22,14 @@ extraction.
 Third-party source code is not committed. See [`external/README.md`](external/README.md)
 for the official download sources and expected local paths.
 
-The existing experimental code will be migrated into this structure
-incrementally, preserving the generated dataset and its SQLite database.
+Gli esperimenti precedenti sono conservati in
+[`../archivio/2026-10-11-pulizia/`](../archivio/2026-10-11-pulizia/README.md),
+con i percorsi originali e un inventario dei file. Il dataset e il database
+operativi rimangono nelle cartelle indicate sopra.
+
+Le funzioni `run_single_signal` restituiscono un `PipelineResult` con
+`result_path`, `detections`, `tool_version` ed `elapsed_ms`. Il benchmark usa
+questi dati in memoria; CSV e `result.json` continuano a essere salvati.
 
 ## Current benchmark scope
 

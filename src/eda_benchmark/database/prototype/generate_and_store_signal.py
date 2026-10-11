@@ -122,13 +122,12 @@ def read_generation_parameters(database_path: Path, generation_id: int) -> Gener
             raise ValueError(f"Generazione {generation_id} non trovata.")
         if row[3] != "IN_CORSO":
             raise ValueError(f"Generazione {generation_id} in stato {row[3]!r}.")
-        values = list(row)
         return GenerationParameters(
-            generation_id=int(values[0]), scenario_code=str(values[1]), seed=int(values[2]),
-            duration_s=float(values[4]), fs=float(values[5]),
-            lambda_scr_s=float(values[6]),
-            lambda_art_s=None if values[7] is None else float(values[7]),
-            snr_target_db=None if values[8] is None else float(values[8]),
+            generation_id=int(row[0]), scenario_code=str(row[1]), seed=int(row[2]),
+            duration_s=float(row[4]), fs=float(row[5]),
+            lambda_scr_s=float(row[6]),
+            lambda_art_s=None if row[7] is None else float(row[7]),
+            snr_target_db=None if row[8] is None else float(row[8]),
         )
 
 
@@ -263,9 +262,6 @@ def generate_and_store_signal(database_path: Path, generation_id: int) -> Stored
             artifact = np.sum(np.asarray(artifact_matrix, dtype=float), axis=1)
             artifact_driver = np.asarray(artifact_driver, dtype=float)
         observed = tonic + phasic + noise + artifact
-        result = (observed, tonic, phasic, scr_driver, noise, artifact,
-                  artifact_driver, events)
-        observed, tonic, phasic, scr_driver, noise, artifact, artifact_driver, events = result
         components = {
             "observed_eda": np.asarray(observed), "tonic_gt": np.asarray(tonic),
             "phasic_gt": np.asarray(phasic), "scr_driver": np.asarray(scr_driver),

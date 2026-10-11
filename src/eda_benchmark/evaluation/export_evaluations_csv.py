@@ -16,16 +16,17 @@ SRC_DIRECTORY = Path(__file__).resolve().parents[2]
 if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
 
-from eda_benchmark.database.main.init_tool_database import (  # noqa: E402
+from eda_benchmark.database.common import (  # noqa: E402
     DEFAULT_DATABASE_PATH,
+    PROJECT_ROOT,
+    connect,
 )
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_OUTPUT_PATH = (
     PROJECT_ROOT
     / "outputs"
-    / "codex-export-valutazioni-20260921"
+    / "export-valutazioni"
     / "valutazioni.csv"
 )
 
@@ -126,8 +127,7 @@ def export_evaluations_csv(
             f"{database_path}"
         )
 
-    database_uri = f"file:{database_path.as_posix()}?mode=ro"
-    with closing(sqlite3.connect(database_uri, uri=True)) as connection:
+    with closing(connect(database_path, read_only=True)) as connection:
         connection.row_factory = sqlite3.Row
         rows = connection.execute(EXPORT_QUERY).fetchall()
 

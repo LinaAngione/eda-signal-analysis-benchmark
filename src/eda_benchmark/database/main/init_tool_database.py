@@ -4,12 +4,17 @@ from __future__ import annotations
 
 import argparse
 import sqlite3
+import sys
 from pathlib import Path
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[4]
-DEFAULT_DATABASE_PATH = (
-    PROJECT_ROOT / "data" / "generated" / "prototype" / "eda_dataset.sqlite3"
+SRC_DIRECTORY = Path(__file__).resolve().parents[3]
+if str(SRC_DIRECTORY) not in sys.path:
+    sys.path.insert(0, str(SRC_DIRECTORY))
+
+from eda_benchmark.database.common import (  # noqa: E402
+    DEFAULT_DATABASE_PATH,
+    connect,
 )
 
 REQUIRED_BASE_TABLES = {
@@ -426,14 +431,6 @@ DEFAULT_TOOLS = (
         "Pipeline EDA con picchi SCR e ampiezze evento-per-evento.",
     ),
 )
-
-
-def connect(database_path: Path) -> sqlite3.Connection:
-    """Apre SQLite abilitando le chiavi esterne."""
-
-    connection = sqlite3.connect(database_path)
-    connection.execute("PRAGMA foreign_keys = ON")
-    return connection
 
 
 def _require_base_schema(connection: sqlite3.Connection) -> None:

@@ -13,7 +13,7 @@ SRC_DIRECTORY = Path(__file__).resolve().parents[3]
 if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
 
-from eda_benchmark.database.main.init_tool_database import (  # noqa: E402
+from eda_benchmark.database.common import (  # noqa: E402
     DEFAULT_DATABASE_PATH,
     connect,
 )

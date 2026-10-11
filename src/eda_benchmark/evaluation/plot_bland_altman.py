@@ -27,15 +27,16 @@ matplotlib.use("Agg")
 from matplotlib import pyplot as plt  # noqa: E402
 from statsmodels.graphics.agreement import mean_diff_plot  # noqa: E402
 
-from eda_benchmark.database.main.init_tool_database import (  # noqa: E402
+from eda_benchmark.database.common import (  # noqa: E402
     DEFAULT_DATABASE_PATH,
+    PROJECT_ROOT,
+    connect,
 )
 from eda_benchmark.database.main.insert_evaluation_configuration import (  # noqa: E402
     DEFAULT_EVALUATION_NAME,
 )
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_OUTPUT_DIRECTORY = PROJECT_ROOT / "results" / "figures" / "bland_altman"
 
 COUNT_QUERY = """
@@ -69,10 +70,8 @@ def create_bland_altman_plots(
     if not database_path.is_file():
         raise FileNotFoundError(f"Database non trovato: {database_path}")
 
-    database_uri = f"file:{database_path.as_posix()}?mode=ro"
-    with closing(sqlite3.connect(database_uri, uri=True)) as connection:
+    with closing(connect(database_path, read_only=True)) as connection:
         connection.row_factory = sqlite3.Row
-        connection.execute("PRAGMA foreign_keys = ON")
         rows = connection.execute(COUNT_QUERY, (evaluation_name,)).fetchall()
 
     if not rows:

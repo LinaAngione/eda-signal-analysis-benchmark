@@ -2,20 +2,29 @@
 
 import csv
 import json
-import sqlite3
 from contextlib import closing
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 
-
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_DATABASE_PATH = (
-    PROJECT_ROOT / "data" / "generated" / "prototype" / "eda_dataset.sqlite3"
+from eda_benchmark.database.common import (
+    DEFAULT_DATABASE_PATH,
+    PROJECT_ROOT,
+    connect,
 )
 
 GroundTruthEvent = tuple[int, int, float]
 Detection = tuple[int, int, float, float]
+
+
+class PipelineResult(NamedTuple):
+    """Output salvato e risultati in memoria di una singola analisi."""
+
+    result_path: Path
+    detections: list[Detection]
+    tool_version: str
+    elapsed_ms: float
 
 
 def load_signal(
@@ -28,8 +37,7 @@ def load_signal(
     if not database_path.is_file():
         raise FileNotFoundError(f"Database non trovato: {database_path}")
 
-    with closing(sqlite3.connect(database_path)) as connection:
-        connection.execute("PRAGMA foreign_keys = ON")
+    with closing(connect(database_path, read_only=True)) as connection:
         signal_row = connection.execute(
             """
             SELECT
