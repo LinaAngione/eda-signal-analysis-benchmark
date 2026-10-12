@@ -37,7 +37,17 @@ from eda_benchmark.data_management.function_db.function_db import (
     pending_generation_ids,
     read_generation_parameters,
     save_generated_signal,
+    retry_failed_generations,
 )
+from eda_benchmark.data_management.dataset.dataset_paths import (
+    add_dataset_arguments, resolve_dataset_arguments, paths_from_database,
+)
+from eda_benchmark.data_management.dataset.dataset_versions import (
+    prepare_dataset, read_manifest, update_manifest,
+)
+from eda_benchmark.data_management.dataset.scenario_workbook import DEFAULT_SCENARIOS_PATH
+from eda_benchmark.data_management.dataset.export_ground_truth import export_ground_truth, DEFAULT_OUTPUT_PATH
+from eda_benchmark.data_management.dataset.validate_dataset import validate_dataset
 
 
 @dataclass(frozen=True, slots=True)
@@ -244,23 +254,83 @@ def generate_and_store_signal(database_path: Path, generation_id: int) -> Stored
 
 def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Genera i segnali EDA mancanti.")
-    parser.add_argument("--database", type=Path, default=DEFAULT_DATABASE_PATH)
+    add_dataset_arguments(parser)
+    parser.add_argument("--scenarios", type=Path, help="Excel degli scenari; predefinito: config/Scenari.xlsx.")
     parser.add_argument(
         "--generation-id", type=int,
         help="Genera solo questo ID; se omesso crea ed esegue tutte le generazioni mancanti.",
     )
-    return parser.parse_args()
+    arguments = parser.parse_args()
+    if arguments.dataset is not None or arguments.database is not None:
+        if arguments.scenarios is not None:
+            parser.error("--scenarios crea una nuova versione; per --dataset si usano le impostazioni salvate.")
+        return resolve_dataset_arguments(parser, arguments)
+    if arguments.generation_id is not None:
+        parser.error("Per --generation-id indicare --dataset o --database.")
+    return arguments
 
 
 def main() -> None:
     arguments = parse_arguments()
-    database_path = arguments.database.resolve()
-    if arguments.generation_id is None:
+    if arguments.database is None:
+        paths, created = prepare_dataset(arguments.scenarios or DEFAULT_SCENARIOS_PATH)
+        database_path = paths.database
+        print(f"Dataset {'creato' if created else 'selezionato'}: {paths.name}.", flush=True)
+    else:
+        database_path = arguments.database.resolve()
+        paths = paths_from_database(database_path)
+    output_path = paths.outputs / "Ground_Truth_SCR.xlsx" if paths else DEFAULT_OUTPUT_PATH
+    if paths and read_manifest(paths)["status"] == "COMPLETATO" and arguments.generation_id is None:
+        if not output_path.is_file():
+            export_ground_truth(database_path, output_path)
+        print(f"{paths.name} gia' completo. Nessuna nuova generazione. GT: {output_path}")
+        return
+    if arguments.generation_id is not None:
+        # Una richiesta su un ID già completato non deve cambiare lo stato del dataset.
+        read_generation_parameters(database_path, arguments.generation_id)
+    lock_path = paths.directory / ".generation.lock" if paths else None
+    if lock_path:
+        try:
+            with lock_path.open("x", encoding="utf-8") as stream:
+                stream.write(str(os.getpid()))
+        except FileExistsError as error:
+            raise RuntimeError(f"{paths.name}: generazione gia' in corso (.generation.lock presente).") from error
+    try:
+        if paths:
+            update_manifest(paths, status="GENERAZIONE_IN_CORSO")
+            retry_failed_generations(database_path)
+        generate_pending_signals(database_path, arguments.generation_id)
+        if arguments.generation_id is None:
+            validate_dataset(database_path)
+        export_ground_truth(database_path, output_path)
+        if paths and arguments.generation_id is None:
+            # Ogni nuovo dataset dispone anche delle configurazioni per i tool.
+            from eda_benchmark.data_management.benchmark.init_tool_database import initialize_tool_database
+            from eda_benchmark.data_management.benchmark.insert_tool_configurations import insert_tool_configurations
+            from eda_benchmark.data_management.benchmark.insert_matching_configuration import insert_matching_configuration
+            initialize_tool_database(database_path)
+            insert_tool_configurations(database_path)
+            insert_matching_configuration(database_path)
+            update_manifest(paths, status="COMPLETATO", error=None)
+        elif paths:
+            update_manifest(paths, status="PARZIALE", error=None)
+        print(f"Ground truth esportata: {output_path}", flush=True)
+    except Exception as error:
+        if paths:
+            update_manifest(paths, status="FALLITO", error=str(error))
+        raise
+    finally:
+        if lock_path:
+            lock_path.unlink(missing_ok=True)
+
+
+def generate_pending_signals(database_path: Path, generation_id: int | None = None) -> None:
+    if generation_id is None:
         created = create_missing_generations(database_path)
         generation_ids = pending_generation_ids(database_path)
         print(f"Generazioni create: {len(created)}; da eseguire: {len(generation_ids)}.")
     else:
-        generation_ids = [arguments.generation_id]
+        generation_ids = [generation_id]
 
     completed = 0
     for generation_id in generation_ids:

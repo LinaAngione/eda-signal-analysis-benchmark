@@ -16,6 +16,9 @@ SRC_DIRECTORY = Path(__file__).resolve().parents[3]
 if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
 
+from eda_benchmark.data_management.dataset.dataset_paths import (
+    add_dataset_arguments, parse_dataset_arguments, scoped_output, paths_from_database,
+)
 from eda_benchmark.pipelines.common_tool.common_tool import (  # noqa: E402
     DEFAULT_DATABASE_PATH,
     PROJECT_ROOT,
@@ -331,7 +334,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Esegue Ledalab TTP o CDA su un singolo segnale EDA."
     )
-    parser.add_argument("--database", type=Path, default=DEFAULT_DATABASE_PATH)
+    add_dataset_arguments(parser)
     parser.add_argument("--signal-id", type=int, default=1)
     parser.add_argument(
         "--ledalab-directory",
@@ -343,11 +346,12 @@ def main() -> None:
     parser.add_argument("--algorithm", choices=("TTP", "CDA"), default="TTP")
     parser.add_argument("--optimize-initial-values", type=int, default=2)
     parser.add_argument("--output-directory", type=Path)
-    arguments = parser.parse_args()
+    arguments = parse_dataset_arguments(parser)
 
-    output_directory = arguments.output_directory or (
-        DEFAULT_OUTPUT_ROOT / f"signal_{arguments.signal_id:04d}"
-    )
+    output_root = scoped_output(arguments.database, DEFAULT_OUTPUT_ROOT)
+    if paths_from_database(arguments.database):
+        output_root = output_root / arguments.algorithm.lower()
+    output_directory = arguments.output_directory or (output_root / f"signal_{arguments.signal_id:04d}")
     run_single_signal(
         database_path=arguments.database,
         signal_id=arguments.signal_id,

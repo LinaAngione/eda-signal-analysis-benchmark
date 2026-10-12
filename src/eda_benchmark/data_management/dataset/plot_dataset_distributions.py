@@ -26,6 +26,9 @@ matplotlib.use("Agg")
 from matplotlib import pyplot as plt  # noqa: E402
 from matplotlib.ticker import FuncFormatter, MaxNLocator  # noqa: E402
 
+from eda_benchmark.data_management.dataset.dataset_paths import (
+    add_dataset_arguments, parse_dataset_arguments, scoped_output,
+)
 from eda_benchmark.data_management.function_db.function_db import (  # noqa: E402
     DEFAULT_DATABASE_PATH,
     PROJECT_ROOT,
@@ -335,9 +338,9 @@ Opzioni: `--database` e `--output-directory`.
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--database", type=Path, default=DEFAULT_DATABASE_PATH)
-    parser.add_argument("--output-directory", type=Path, default=DEFAULT_OUTPUT_DIRECTORY)
-    args = parser.parse_args()
+    add_dataset_arguments(parser)
+    parser.add_argument("--output-directory", type=Path)
+    args = parse_dataset_arguments(parser, {"output_directory": DEFAULT_OUTPUT_DIRECTORY})
     result = create_distributions(args.database, args.output_directory)
     print(f"Grafici salvati in: {args.output_directory.resolve()}")
     print(f"Segnali: {result['signals']}; scenari: {result['scenarios']}; SCR GT: {result['events_scr_gt']}")

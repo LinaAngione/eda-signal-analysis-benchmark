@@ -25,6 +25,9 @@ from matplotlib import pyplot as plt  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
 from statsmodels.graphics.agreement import mean_diff_plot  # noqa: E402
 
+from eda_benchmark.data_management.dataset.dataset_paths import (
+    add_dataset_arguments, parse_dataset_arguments, scoped_output,
+)
 from eda_benchmark.data_management.function_db.function_db import (  # noqa: E402
     DEFAULT_DATABASE_PATH,
     PROJECT_ROOT,
@@ -345,9 +348,9 @@ def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Crea Bland-Altman dei conteggi e dei singoli match per scenario."
     )
-    parser.add_argument("--database", type=Path, default=DEFAULT_DATABASE_PATH)
+    add_dataset_arguments(parser)
     parser.add_argument(
-        "--output-directory", type=Path, default=DEFAULT_OUTPUT_DIRECTORY
+        "--output-directory", type=Path
     )
     parser.add_argument("--evaluation-name", default=DEFAULT_EVALUATION_NAME)
     parser.add_argument(
@@ -357,7 +360,7 @@ def parse_arguments() -> argparse.Namespace:
         help="counts: conteggi complessivi e per scenario; times: tempi per scenario; amplitudes: ampiezze per scenario; "
         "both: conteggi e tempi; all: tutti (default).",
     )
-    return parser.parse_args()
+    return parse_dataset_arguments(parser, {"output_directory": DEFAULT_OUTPUT_DIRECTORY})
 
 
 if __name__ == "__main__":

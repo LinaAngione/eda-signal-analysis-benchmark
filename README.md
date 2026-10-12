@@ -61,20 +61,92 @@ gli inizializzatori dello schema usano questo contesto, conservando nei propri
 file le definizioni delle tabelle e delle viste. I vettori NPZ e le immagini
 rimangono gestiti dagli script del dataset e delle pipeline.
 
-## Current benchmark scope
+## Dataset numerati e scenari Excel
 
-Per preparare un nuovo dataset, eseguire dalla cartella del progetto:
+Le impostazioni modificabili sono in `config/Scenari.xlsx`, foglio `Scenari`.
+Ogni riga definisce uno scenario. Il foglio `Guida` descrive le colonne e le
+unità. Per aggiungere uno scenario inserire una riga completa, per rimuoverlo
+eliminare la riga. Rumore e artefatti disabilitati si indicano con celle vuote.
+Non modificare le intestazioni e non inserire formule nelle impostazioni.
+
+Se necessario, installare le dipendenze Excel e dei grafici nell'ambiente Python del progetto:
 
 ```powershell
-python src/eda_benchmark/data_management/dataset/init_database.py
-python src/eda_benchmark/data_management/dataset/insert_scenario.py
-python src/eda_benchmark/data_management/dataset/generate_and_store_signal.py
-python src/eda_benchmark/data_management/dataset/validate_dataset.py
+python -m pip install -r requirements-dataset.txt
+python -m pip install -r requirements-plotting.txt
 ```
 
-Il database operativo conserva il percorso
-`data/generated/prototype/eda_dataset.sqlite3`; la riorganizzazione riguarda
-le cartelle del codice.
+Dopo aver modificato e salvato l'Excel, eseguire dalla cartella del progetto:
+
+```powershell
+python src/eda_benchmark/data_management/dataset/generate_and_store_signal.py
+```
+
+Il comando crea `data/generated/dataset1`, poi `dataset2`, ecc. quando i valori
+differiscono da quelli dell'ultima versione. Colorazione, larghezza delle
+colonne e ordine delle righe non creano una versione. Se l'ultima versione
+con le stesse impostazioni è completa, il comando non rigenera i segnali.
+Una generazione interrotta può essere ripresa con lo stesso Excel. I file già
+completati sono conservati. Il file `.generation.lock` impedisce due
+generazioni contemporanee dello stesso dataset: dopo un arresto forzato,
+verificare che non ci siano processi attivi prima di rimuovere un eventuale
+blocco rimasto.
+
+Ogni dataset contiene `scenari.xlsx` (copia delle impostazioni utilizzate),
+`dataset.json` (parametri, seed, data e stato), `eda_dataset.sqlite3`,
+`signals/` e `plots/`. Non modificare le copie degli scenari nelle versioni
+precedenti. I seed sono deterministici e registrati nel database. La
+generazione prepara anche le configurazioni dei tool e del matching.
+
+Gli output sono separati attraverso lo stesso numero:
+
+| Contenuto | Destinazione |
+|---|---|
+| Segnali, grafici del segnale e database | `data/generated/datasetN/` |
+| Riepilogo Excel della GT | `outputs/datasetN/Ground_Truth_SCR.xlsx` |
+| Output dei tool | `results/datasetN/tool_outputs/` |
+| Grafici del matching | `results/datasetN/evaluation/event_matching/plots/` |
+| Heatmap, Bland–Altman e distribuzioni della GT | `results/datasetN/figures/` |
+| Metriche esportate | `outputs/datasetN/export-valutazioni/valutazioni.csv` |
+
+Per selezionare una versione negli script usare sempre `--dataset N`. Esempio
+per il dataset 1, nell'ordine:
+
+```powershell
+python src/eda_benchmark/data_management/dataset/validate_dataset.py --dataset 1
+python src/eda_benchmark/pipelines/common_tool/run_tool_benchmark.py --dataset 1
+python src/eda_benchmark/evaluation/matching_evaluation/run_matching_evaluation.py --dataset 1
+python src/eda_benchmark/evaluation/tool_evaluation/export_evaluations_csv.py --dataset 1
+python src/eda_benchmark/evaluation/tool_evaluation/plot_f1_heatmap.py --dataset 1
+python src/eda_benchmark/evaluation/tool_evaluation/plot_bland_altman.py --dataset 1
+python src/eda_benchmark/data_management/dataset/plot_dataset_distributions.py --dataset 1
+```
+
+È possibile selezionare un solo tool con `--tool neurokit2` o `--tool ledalab`.
+L'export GT è automatico dopo la generazione. Per ricrearlo separatamente:
+
+```powershell
+python src/eda_benchmark/data_management/dataset/export_ground_truth.py --dataset 1
+```
+
+Per leggere un Excel diverso usare `generate_and_store_signal.py --scenarios
+percorso.xlsx`. `insert_scenario.py` senza opzioni prepara soltanto la nuova
+versione leggendo lo stesso Excel. Per riprendere esplicitamente una versione
+incompleta usare `generate_and_store_signal.py --dataset N`.
+
+Durata, numero di scenari e numero di segnali possono variare. Sono supportate
+frequenze diverse fra scenari: le configurazioni dei tool sono registrate per
+frequenza e ciascun segnale viene associato a quella corrispondente. Con il
+filtro NeuroKit2 attuale a 3 Hz la frequenza deve essere maggiore di 6 Hz.
+
+I dati della prima sperimentazione restano in
+`data/generated/prototype/eda_dataset.sqlite3`, con i precedenti risultati.
+Gli script di analisi/esecuzione senza `--dataset` mantengono quel database e
+i vecchi percorsi predefiniti. `--database` consente un percorso esplicito ed
+è alternativo a `--dataset`. Per un dataset numerato vengono comunque
+riconosciute le relative destinazioni. Un percorso di output fornito
+esplicitamente con `--output-directory`, `--output-root`, `--plots-directory`
+o `--output` sostituisce la destinazione automatica.
 
 The current comparison is limited to Ledalab and NeuroKit2. Tool results are
 stored event by event using only SCR peak position and amplitude; onset is kept

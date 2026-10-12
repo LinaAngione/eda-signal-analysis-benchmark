@@ -29,6 +29,9 @@ from eda_benchmark.pipelines.common_tool.common_tool import (  # noqa: E402
     PROJECT_ROOT,
 )
 from eda_benchmark.pipelines.ledalab.database_batch import run_database_batch  # noqa: E402
+from eda_benchmark.data_management.dataset.dataset_paths import (
+    add_dataset_arguments, parse_dataset_arguments, scoped_output,
+)
 from eda_benchmark.data_management.function_db.function_db import (  # noqa: E402
     ToolConfiguration,
     begin_execution,
@@ -39,7 +42,7 @@ from eda_benchmark.data_management.function_db.function_db import (  # noqa: E40
     load_signal_ids,
     refresh_completed_timing,
     utc_now,
-    validate_sampling_rates,
+    plan_tool_signals,
 )
 from eda_benchmark.pipelines.ledalab.run_single_signal import (  # noqa: E402
     DEFAULT_LEDALAB_DIRECTORY,
@@ -141,24 +144,24 @@ def run_benchmark(
         if not any(item.tool_code == "LEDALAB" for item in configurations):
             raise RuntimeError(f"Configurazione Ledalab {ledalab_algorithm} non trovata.")
     signal_ids = load_signal_ids(database_path, signal_id)
-    validate_sampling_rates(database_path, configurations, signal_ids)
-    total = len(configurations) * len(signal_ids)
+    plan = plan_tool_signals(database_path, configurations, signal_ids)
+    total = sum(len(selected) for _, selected in plan)
     progress = 0
     failed_count = 0
 
-    for configuration in configurations:
+    for configuration, selected_signal_ids in plan:
         if configuration.tool_code not in TOOL_RUNNERS:
             raise RuntimeError(f"Tool non supportato: {configuration.tool_code}")
-        if configuration.tool_code == "LEDALAB" and len(signal_ids) > 1:
+        if configuration.tool_code == "LEDALAB" and len(selected_signal_ids) > 1:
             failed_count += run_database_batch(
-                database_path, configuration, signal_ids, output_root,
+                database_path, configuration, selected_signal_ids, output_root,
                 ledalab_directory, matlab_executable, refresh_ledalab_timing,
             )
-            progress += len(signal_ids)
+            progress += len(selected_signal_ids)
             continue
         runner = TOOL_RUNNERS[configuration.tool_code]
 
-        for current_signal_id in signal_ids:
+        for current_signal_id in selected_signal_ids:
             progress += 1
             output_directory = (
                 output_root / configuration.tool_code.lower() / "database"
@@ -237,7 +240,7 @@ def parse_arguments() -> argparse.Namespace:
             "esecuzioni ed eventi nel database."
         )
     )
-    parser.add_argument("--database", type=Path, default=DEFAULT_DATABASE_PATH)
+    add_dataset_arguments(parser)
     parser.add_argument(
         "--tool",
         choices=("all", "ledalab", "neurokit2"),
@@ -248,7 +251,7 @@ def parse_arguments() -> argparse.Namespace:
         "--ledalab-algorithm", choices=("TTP", "CDA"),
         help="Limita Ledalab a TTP o CDA; senza opzione esegue entrambe.",
     )
-    parser.add_argument("--output-root", type=Path, default=DEFAULT_OUTPUT_ROOT)
+    parser.add_argument("--output-root", type=Path)
     parser.add_argument(
         "--ledalab-directory",
         type=Path,
@@ -263,7 +266,7 @@ def parse_arguments() -> argparse.Namespace:
             "aggiorna il database solo se gli eventi coincidono."
         ),
     )
-    return parser.parse_args()
+    return parse_dataset_arguments(parser, {"output_root": DEFAULT_OUTPUT_ROOT})
 
 
 def main() -> None:

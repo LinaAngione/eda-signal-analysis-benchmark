@@ -525,6 +525,29 @@ records = [dict(row) for row in evaluations]
 
 ## Connessioni e funzioni di supporto
 
+### Dataset numerati e frequenze variabili
+
+- `load_dataset_signal_count(database_path) -> int`: conta i segnali salvati,
+  anche quando non sono ancora state eseguite analisi dei tool.
+- `load_scenario_sampling_rates(database_path) -> list[float]`: frequenze
+  distinte degli scenari, in ordine crescente.
+- `plan_tool_signals(database_path, configurations, signal_ids)`: restituisce
+  coppie `(ToolConfiguration, list[int])`, associando ciascun segnale alle
+  configurazioni della propria frequenza. Rifiuta una frequenza priva di una
+  configurazione per uno dei tool/algoritmi richiesti prima di avviare i tool.
+- `retry_failed_generations(database_path)`: rimette in `IN_CORSO` soltanto
+  generazioni `FALLITA` che non hanno un segnale salvato. Non cancella dati.
+- `save_scenarios` accetta un numero variabile di scenari e segnali previsti.
+  Le configurazioni già registrate restano immutabili.
+- `load_dataset_characteristics` include driver/onset negli eventi e seed,
+  parametri EDArt e conteggi nei metadati, per l'esportazione GT. I segnali con
+  zero eventi sono inclusi e le generazioni incomplete sono escluse.
+- In `load_dataset_validation_data`, le configurazioni includono `durata_s`
+  come ultimo campo, dopo `lambda_art_s`.
+
+Tutte le letture sopra sono in sola lettura; ogni chiamata chiude la propria
+connessione. I percorsi delle versioni sono gestiti da `dataset_paths.py`.
+
 ### `open_database(database_path, *, read_only=False, create=False)`
 
 - **Descrizione:** fornisce una connessione SQLite gestita da un blocco `with`.

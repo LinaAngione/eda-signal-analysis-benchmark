@@ -29,6 +29,9 @@ import numpy as np  # noqa: E402
 matplotlib.use("Agg")
 from matplotlib import pyplot as plt  # noqa: E402
 
+from eda_benchmark.data_management.dataset.dataset_paths import (
+    add_dataset_arguments, parse_dataset_arguments, scoped_output,
+)
 from eda_benchmark.data_management.function_db.function_db import (  # noqa: E402
     DEFAULT_DATABASE_PATH,
     PROJECT_ROOT,
@@ -366,12 +369,12 @@ def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Crea heatmap dinamiche di F1 e PPV per scenario e configurazione."
     )
-    parser.add_argument("--database", type=Path, default=DEFAULT_DATABASE_PATH)
+    add_dataset_arguments(parser)
     parser.add_argument(
-        "--output-directory", type=Path, default=DEFAULT_OUTPUT_DIRECTORY
+        "--output-directory", type=Path
     )
     parser.add_argument("--evaluation-name", default=DEFAULT_EVALUATION_NAME)
-    return parser.parse_args()
+    return parse_dataset_arguments(parser, {"output_directory": DEFAULT_OUTPUT_DIRECTORY})
 
 
 if __name__ == "__main__":

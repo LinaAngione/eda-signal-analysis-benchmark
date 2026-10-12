@@ -16,10 +16,14 @@ SRC_DIRECTORY = Path(__file__).resolve().parents[3]
 if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
 
+from eda_benchmark.data_management.dataset.dataset_paths import (
+    add_dataset_arguments, parse_dataset_arguments, scoped_output,
+)
 from eda_benchmark.data_management.function_db.function_db import (
     DEFAULT_DATABASE_PATH,
     TOOL_CONFIGURATION_COLUMNS as DATABASE_COLUMNS,
     save_tool_configurations,
+    load_scenario_sampling_rates,
 )
 
 SAMPLING_RATE_HZ = 32.0
@@ -208,11 +212,15 @@ def insert_tool_configurations(
 ) -> tuple[int, int]:
     """Prepara i parametri dei tool e li registra senza sovrascriverli."""
 
-    configurations = [
-        (configuration["codice_tool"], configuration["nome_configurazione"],
-         _database_values(configuration))
-        for configuration in tool_configurations(matlab_executable)
-    ]
+    configurations = []
+    rates = load_scenario_sampling_rates(database_path) or [SAMPLING_RATE_HZ]
+    for rate in rates:
+        for configuration in tool_configurations(matlab_executable):
+            configuration["frequenza_campionamento_hz"] = rate
+            if rate != SAMPLING_RATE_HZ:
+                configuration["nome_configurazione"] += f"_FS_{rate:g}_HZ"
+            configurations.append((configuration["codice_tool"], configuration["nome_configurazione"],
+                                   _database_values(configuration)))
     return save_tool_configurations(database_path, configurations)
 
 
@@ -220,9 +228,9 @@ def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Registra le configurazioni correnti di Ledalab e NeuroKit2."
     )
-    parser.add_argument("--database", type=Path, default=DEFAULT_DATABASE_PATH)
+    add_dataset_arguments(parser)
     parser.add_argument("--matlab", default="matlab")
-    return parser.parse_args()
+    return parse_dataset_arguments(parser)
 
 
 if __name__ == "__main__":

@@ -14,6 +14,9 @@ SRC_DIRECTORY = Path(__file__).resolve().parents[3]
 if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
 
+from eda_benchmark.data_management.dataset.dataset_paths import (
+    add_dataset_arguments, parse_dataset_arguments, scoped_output,
+)
 from eda_benchmark.data_management.function_db.function_db import (  # noqa: E402
     DEFAULT_DATABASE_PATH,
     PROJECT_ROOT,
@@ -116,9 +119,9 @@ def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Esporta in CSV le metriche di valutazione per segnale."
     )
-    parser.add_argument("--database", type=Path, default=DEFAULT_DATABASE_PATH)
-    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT_PATH)
-    return parser.parse_args()
+    add_dataset_arguments(parser)
+    parser.add_argument("--output", type=Path)
+    return parse_dataset_arguments(parser, {"output": DEFAULT_OUTPUT_PATH})
 
 
 if __name__ == "__main__":

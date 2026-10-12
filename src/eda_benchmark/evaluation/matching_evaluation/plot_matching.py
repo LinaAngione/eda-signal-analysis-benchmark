@@ -13,6 +13,9 @@ SRC_DIRECTORY = Path(__file__).resolve().parents[3]
 if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
 
+from eda_benchmark.data_management.dataset.dataset_paths import (
+    add_dataset_arguments, parse_dataset_arguments, scoped_output,
+)
 from eda_benchmark.data_management.benchmark.insert_matching_configuration import (  # noqa: E402
     DEFAULT_EVALUATION_NAME,
 )
@@ -229,12 +232,12 @@ def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Disegna EDA e fasica con le coppie gia' salvate nel database."
     )
-    parser.add_argument("--database", type=Path, default=DEFAULT_DATABASE_PATH)
-    parser.add_argument("--output-directory", type=Path, default=DEFAULT_PLOTS_DIRECTORY)
+    add_dataset_arguments(parser)
+    parser.add_argument("--output-directory", type=Path)
     parser.add_argument("--evaluation-name", default=DEFAULT_EVALUATION_NAME)
     parser.add_argument("--signal-id", type=int, help="Disegna soltanto questo segnale.")
     parser.add_argument("--tool-config-id", type=int, help="Disegna soltanto questa configurazione tool.")
-    return parser.parse_args()
+    return parse_dataset_arguments(parser, {"output_directory": DEFAULT_PLOTS_DIRECTORY})
 
 
 if __name__ == "__main__":

@@ -12,6 +12,9 @@ SRC_DIRECTORY = Path(__file__).resolve().parents[3]
 if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
 
+from eda_benchmark.data_management.dataset.dataset_paths import (
+    add_dataset_arguments, parse_dataset_arguments, scoped_output,
+)
 from eda_benchmark.data_management.function_db.function_db import (  # noqa: E402
     DEFAULT_DATABASE_PATH,
     open_database,
@@ -479,8 +482,8 @@ def parse_arguments() -> argparse.Namespace:
             "e la valutazione di picchi e ampiezze."
         )
     )
-    parser.add_argument("--database", type=Path, default=DEFAULT_DATABASE_PATH)
-    return parser.parse_args()
+    add_dataset_arguments(parser)
+    return parse_dataset_arguments(parser)
 
 
 if __name__ == "__main__":

@@ -11,6 +11,9 @@ SRC_DIRECTORY = Path(__file__).resolve().parents[3]
 if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
 
+from eda_benchmark.data_management.dataset.dataset_paths import (
+    add_dataset_arguments, parse_dataset_arguments, scoped_output,
+)
 from eda_benchmark.data_management.function_db.function_db import (
     DEFAULT_DATABASE_PATH,
     recalculate_evaluations,
@@ -100,16 +103,16 @@ def parse_arguments() -> argparse.Namespace:
             "a tutte le esecuzioni tool completate."
         )
     )
-    parser.add_argument("--database", type=Path, default=DEFAULT_DATABASE_PATH)
+    add_dataset_arguments(parser)
     parser.add_argument(
-        "--plots-directory", type=Path, default=DEFAULT_PLOTS_DIRECTORY,
+        "--plots-directory", type=Path,
         help="Cartella dei nuovi grafici con gli abbinamenti, divisi per segnale.",
     )
     parser.add_argument(
         "--skip-plots", action="store_true",
         help="Calcola e salva soltanto il matching nel database.",
     )
-    return parser.parse_args()
+    return parse_dataset_arguments(parser, {"plots_directory": DEFAULT_PLOTS_DIRECTORY})
 
 
 if __name__ == "__main__":

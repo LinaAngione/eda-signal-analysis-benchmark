@@ -12,6 +12,10 @@ if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
 
 from eda_benchmark.data_management.function_db.function_db import DEFAULT_DATABASE_PATH, save_scenarios
+from eda_benchmark.data_management.dataset.dataset_paths import (
+    add_dataset_arguments, resolve_dataset_arguments, paths_from_database,
+)
+from eda_benchmark.data_management.dataset.scenario_workbook import DEFAULT_SCENARIOS_PATH, read_scenarios
 
 
 COMMON = {
@@ -59,12 +63,26 @@ def insert_scenario(database_path: Path) -> tuple[int, int]:
 
 
 def parse_arguments() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Inserisce i dieci scenari EDA.")
-    parser.add_argument("--database", type=Path, default=DEFAULT_DATABASE_PATH)
-    return parser.parse_args()
+    parser = argparse.ArgumentParser(description="Prepara una nuova versione dagli scenari Excel.")
+    add_dataset_arguments(parser)
+    parser.add_argument("--scenarios", type=Path, help="Excel da leggere, predefinito config/Scenari.xlsx.")
+    arguments = parser.parse_args()
+    if arguments.dataset is not None or arguments.database is not None:
+        return resolve_dataset_arguments(parser, arguments)
+    return arguments
 
 
 if __name__ == "__main__":
     arguments = parse_arguments()
-    new_count, old_count = insert_scenario(arguments.database)
-    print(f"Scenari creati: {new_count}; gia' presenti: {old_count}.")
+    if arguments.database is None:
+        from eda_benchmark.data_management.dataset.dataset_versions import prepare_dataset
+        paths, created = prepare_dataset(arguments.scenarios or DEFAULT_SCENARIOS_PATH)
+        print(f"{paths.name}: {'preparato' if created else 'gia presente'}, database {paths.database}.")
+        print("Avviare generate_and_store_signal.py per generare i segnali e il riepilogo GT.")
+    else:
+        paths = paths_from_database(arguments.database)
+        if paths and arguments.scenarios:
+            raise ValueError("Le impostazioni di un dataset numerato sono immutabili. Creare una nuova versione senza --dataset.")
+        source = paths.directory / "scenari.xlsx" if paths else (arguments.scenarios or DEFAULT_SCENARIOS_PATH)
+        new_count, old_count = save_scenarios(arguments.database, read_scenarios(source))
+        print(f"Scenari creati: {new_count}; gia' presenti: {old_count}.")

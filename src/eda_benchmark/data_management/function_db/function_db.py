@@ -611,6 +611,8 @@ def save_scenarios(
     database_path: Path, scenarios: list[dict[str, Any]]
 ) -> tuple[int, int]:
     database_path = database_path.resolve()
+    if not scenarios:
+        raise ValueError("Inserire almeno uno scenario.")
 
     columns = (
         "numero_segnali_previsti",
@@ -647,14 +649,57 @@ def save_scenarios(
             )
             created += 1
 
-        total, planned = connection.execute(
-            "SELECT COUNT(*), SUM(numero_segnali_previsti) FROM configurazione_edart"
-        ).fetchone()
-        if total != 10 or planned != 100:
-            raise RuntimeError(
-                f"Attese 10 configurazioni/100 segnali; trovati {total}/{planned}."
-            )
     return created, existing_count
+
+
+def retry_failed_generations(database_path: Path) -> None:
+    """Riprende soltanto generazioni fallite prive di un segnale salvato."""
+    with open_database(database_path) as connection:
+        connection.execute("""
+            UPDATE generazione SET stato = 'IN_CORSO', messaggio_errore = NULL
+            WHERE stato = 'FALLITA' AND NOT EXISTS (
+                SELECT 1 FROM segnale_eda s WHERE s.id_generazione = generazione.id_generazione
+            )
+            """)
+
+
+def load_scenario_sampling_rates(database_path: Path) -> list[float]:
+    with open_database(database_path, read_only=True) as connection:
+        return [float(row[0]) for row in connection.execute(
+            "SELECT DISTINCT frequenza_campionamento_hz FROM configurazione_edart "
+            "ORDER BY frequenza_campionamento_hz"
+        )]
+
+
+def load_dataset_signal_count(database_path: Path) -> int:
+    with open_database(database_path, read_only=True) as connection:
+        return int(connection.execute("SELECT COUNT(*) FROM segnale_eda").fetchone()[0])
+
+
+def plan_tool_signals(
+    database_path: Path, configurations: list[ToolConfiguration], signal_ids: list[int],
+) -> list[tuple[ToolConfiguration, list[int]]]:
+    """Associa ogni segnale alle configurazioni della propria frequenza."""
+    if not configurations:
+        raise ValueError("Nessuna configurazione tool registrata per i tool richiesti.")
+    with open_database(database_path, read_only=True) as connection:
+        rates = {int(row[0]): float(row[1]) for row in connection.execute("""
+            SELECT s.id_segnale, c.frequenza_campionamento_hz FROM segnale_eda s
+            JOIN generazione g USING (id_generazione)
+            JOIN configurazione_edart c USING (id_config_edart)
+            """)}
+    groups = {(config.tool_code, config.algorithm) for config in configurations}
+    for signal_id in signal_ids:
+        for group in groups:
+            if not any((config.tool_code, config.algorithm) == group and
+                       math.isclose(config.sampling_rate_hz, rates[signal_id], rel_tol=0, abs_tol=1e-9)
+                       for config in configurations):
+                incompatible = next(config for config in configurations
+                                    if (config.tool_code, config.algorithm) == group)
+                validate_sampling_rates(database_path, [incompatible], [signal_id])
+    return [(config, selected) for config in configurations
+            if (selected := [signal_id for signal_id in signal_ids
+                             if math.isclose(config.sampling_rate_hz, rates[signal_id], rel_tol=0, abs_tol=1e-9)])]
 
 
 TOOL_CONFIGURATION_COLUMNS = (
@@ -1284,7 +1329,9 @@ def load_dataset_characteristics(
             SELECT s.id_segnale, s.numero_campioni, g.id_generazione,
                    g.numero_scr_effettivo, c.id_config_edart, c.codice_scenario,
                    c.descrizione, c.durata_s, c.frequenza_campionamento_hz,
-                   COUNT(e.id_evento_gt) AS numero_picchi_gt
+                   COUNT(e.id_evento_gt) AS numero_picchi_gt,
+                   g.indice_generazione, g.seed, g.numero_artefatti_effettivo,
+                   c.lambda_scr_s, c.lambda_art_s, c.snr_target_db, g.snr_effettivo_db, g.stato
             FROM segnale_eda AS s
             JOIN generazione AS g USING (id_generazione)
             JOIN configurazione_edart AS c USING (id_config_edart)
@@ -1295,7 +1342,7 @@ def load_dataset_characteristics(
             """).fetchall()
         events = connection.execute("""
             SELECT e.id_evento_gt, e.id_segnale, e.numero_evento,
-                   e.peak_sample_gt, e.amplitude_gt_us
+                   e.peak_sample_gt, e.amplitude_gt_us, e.driver_sample, e.onset_sample_gt
             FROM evento_scr_gt AS e
             JOIN segnale_eda AS s USING (id_segnale)
             JOIN generazione AS g USING (id_generazione)
@@ -1313,7 +1360,7 @@ def load_dataset_validation_data(database_path: Path) -> dict[str, Any]:
         return {
             "configurations": connection.execute("""
                 SELECT id_config_edart, codice_scenario, numero_segnali_previsti,
-                       frequenza_campionamento_hz, snr_target_db, lambda_art_s
+                       frequenza_campionamento_hz, snr_target_db, lambda_art_s, durata_s
                 FROM configurazione_edart ORDER BY id_config_edart
                 """).fetchall(),
             "generations": connection.execute("""

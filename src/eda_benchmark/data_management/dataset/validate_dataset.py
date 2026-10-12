@@ -14,6 +14,9 @@ SRC_DIRECTORY = Path(__file__).resolve().parents[3]
 if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
 
+from eda_benchmark.data_management.dataset.dataset_paths import (
+    add_dataset_arguments, parse_dataset_arguments, scoped_output,
+)
 from eda_benchmark.data_management.function_db.function_db import (
     DEFAULT_DATABASE_PATH,
     load_dataset_validation_data,
@@ -36,12 +39,13 @@ def validate_dataset(database_path: Path) -> dict[str, int]:
     base_directory = database_path.parent.resolve()
     data = load_dataset_validation_data(database_path)
     configurations = data["configurations"]
-    _require(len(configurations) == 10, f"Configurazioni trovate: {len(configurations)}")
-    _require(sum(row[2] for row in configurations) == 100, "Il totale previsto non e' 100.")
+    _require(bool(configurations), "Nessuna configurazione trovata.")
+    expected_generations = sum(row[2] for row in configurations)
     config_by_id = {row[0]: row for row in configurations}
 
     generations = data["generations"]
-    _require(len(generations) == 100, f"Generazioni trovate: {len(generations)}")
+    _require(len(generations) == expected_generations,
+             f"Generazioni trovate: {len(generations)}; attese: {expected_generations}.")
     _require(all(row[3] == "COMPLETATA" for row in generations),
              "Esistono generazioni non completate.")
     _require(all(row[7] is not None for row in generations),
@@ -59,16 +63,18 @@ def validate_dataset(database_path: Path) -> dict[str, int]:
          artifact_count, signal_id, samples, relative_file,
          relative_image) = generation
         config = config_by_id[config_id]
-        (_, code, _, fs, target_snr, lambda_art) = config
+        (_, code, _, fs, target_snr, lambda_art, duration) = config
+        expected_samples = round(duration * fs)
         indices[config_id].append(index)
 
-        _require(samples == 3840, f"Generazione {generation_id}: campioni {samples}.")
-        _require(scr_count >= 1, f"{code}: nessuna SCR generata.")
+        _require(samples == expected_samples, f"Generazione {generation_id}: campioni {samples}; attesi {expected_samples}.")
+        _require(scr_count >= 0, f"{code}: conteggio SCR negativo.")
         _require(artifact_count >= 0, f"{code}: conteggio artefatti negativo.")
         if target_snr is None:
             _require(effective_snr is None, f"{code}: SNR dovrebbe essere NULL.")
         else:
-            _require(effective_snr is not None and abs(effective_snr - target_snr) <= 1.0,
+            _require((scr_count == 0 and effective_snr is None) or
+                     (effective_snr is not None and abs(effective_snr - target_snr) <= 1.0),
                      f"{code}: SNR effettivo {effective_snr} lontano dal target.")
 
         file_path = (base_directory / relative_file).resolve()
@@ -79,7 +85,7 @@ def validate_dataset(database_path: Path) -> dict[str, int]:
                      f"Chiavi NPZ errate in {file_path.name}.")
             arrays = {name: np.asarray(data[name]) for name in EXPECTED_KEYS}
         for name, array in arrays.items():
-            _require(array.shape == (3840,) and np.all(np.isfinite(array)),
+            _require(array.shape == (expected_samples,) and np.all(np.isfinite(array)),
                      f"{file_path.name}/{name}: forma o valori non validi.")
         reconstructed = (arrays["tonic_gt"] + arrays["phasic_gt"]
                          + arrays["noise"] + arrays["artifact"])
@@ -120,13 +126,13 @@ def validate_dataset(database_path: Path) -> dict[str, int]:
         _require(found_indices == expected,
                  f"Indici di generazione non consecutivi per config {config_id}.")
 
-    return {"configurazioni": 10, "generazioni": 100, "segnali": 100}
+    return {"configurazioni": len(configurations), "generazioni": len(generations), "segnali": len(generations)}
 
 
 def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Valida il dataset EDA completo.")
-    parser.add_argument("--database", type=Path, default=DEFAULT_DATABASE_PATH)
-    return parser.parse_args()
+    add_dataset_arguments(parser)
+    return parse_dataset_arguments(parser)
 
 
 if __name__ == "__main__":

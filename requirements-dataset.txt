@@ -1,0 +1,2 @@
+# Lettura degli scenari Excel ed esportazione automatica della ground truth.
+openpyxl==3.1.5

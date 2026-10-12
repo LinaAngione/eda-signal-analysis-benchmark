@@ -5,6 +5,11 @@ kept local and are excluded from Git by default.
 
 ## Structure
 
+Per i dataset numerati, le stesse sottocartelle sono create all'interno di
+`results/datasetN/`. Tabelle Excel ed esportazioni sono in `outputs/datasetN/`.
+Gli script scelgono queste destinazioni automaticamente con `--dataset N`.
+Le cartelle precedenti restano associate alla prima sperimentazione.
+
 - `tool_outputs/<tool>/`: raw outputs returned by each EDA tool, such as
   detected events, peaks, amplitudes, extracted features and decomposed
   signals.
