@@ -47,6 +47,11 @@ from eda_benchmark.evaluation.matching_evaluation.plot_matching import (  # noqa
     create_matching_plots,
     load_saved_matchings,
 )
+from eda_benchmark.evaluation.tool_evaluation import plot_bland_altman  # noqa: E402
+from eda_benchmark.data_management.function_db.function_db import (  # noqa: E402
+    load_mean_matched_amplitudes,
+    load_matched_event_pairs,
+)
 
 
 class DatabaseEvaluationTest(unittest.TestCase):
@@ -327,6 +332,209 @@ class DatabaseEvaluationTest(unittest.TestCase):
             runpy.run_path(str(script), run_name="__main__")
         self.assertEqual(len(list((output_directory / "signal_0001").glob("*.png"))), 1)
         self.assertEqual(len(load_saved_matchings(self.database_path)[0].pairs), 2)
+
+    def _insert_second_signal_for_bland_altman(self) -> None:
+        with contextlib.closing(self.connect()) as connection, connection:
+            connection.execute(
+                "INSERT INTO configurazione_edart "
+                "SELECT 2, 'TEST_2', 'Secondo scenario', 1, lambda_scr_s, "
+                "lambda_art_s, snr_target_db, durata_s, frequenza_campionamento_hz "
+                "FROM configurazione_edart WHERE id_config_edart = 1"
+            )
+            connection.execute(
+                "INSERT INTO generazione (id_generazione, id_config_edart, "
+                "indice_generazione, seed, data_generazione, stato) "
+                "VALUES (2, 2, 1, 1235, '2026-09-21T12:00:00', 'COMPLETATA')"
+            )
+            connection.execute(
+                "INSERT INTO segnale_eda (id_segnale, id_generazione, numero_campioni, "
+                "formato_dati, percorso_file) VALUES (2, 2, 100, 'NPZ', 'signals/test2.npz')"
+            )
+            connection.executemany(
+                "INSERT INTO evento_scr_gt (id_evento_gt, id_segnale, numero_evento, "
+                "driver_sample, onset_sample_gt, peak_sample_gt, amplitude_gt_us) "
+                "VALUES (?, 2, ?, ?, ?, ?, 0.5)",
+                [(101, 1, 54, 54, 64), (102, 2, 86, 86, 96)],
+            )
+            execution_id = connection.execute(
+                "INSERT INTO esecuzione_tool (id_segnale, id_config_tool, data_inizio, "
+                "data_fine, tempo_esecuzione_ms, stato) "
+                "SELECT 2, id_config_tool, data_inizio, data_fine, tempo_esecuzione_ms, "
+                "stato FROM esecuzione_tool WHERE id_segnale = 1"
+            ).lastrowid
+            connection.execute(
+                "INSERT INTO evento_scr_tool (id_esecuzione_tool, numero_evento, "
+                "peak_sample, amplitude_us) VALUES (?, 1, 67, 0.6)",
+                (execution_id,),
+            )
+
+    def _add_second_match_in_second_scenario(self) -> None:
+        self._insert_second_signal_for_bland_altman()
+        with contextlib.closing(self.connect()) as connection, connection:
+            execution_id = connection.execute("SELECT id_esecuzione_tool FROM esecuzione_tool WHERE id_segnale=2").fetchone()[0]
+            connection.execute("INSERT INTO evento_scr_tool (id_esecuzione_tool,numero_evento,peak_sample,amplitude_us) VALUES (?,2,96,0.8)", (execution_id,))
+
+    def _add_second_signal_in_each_scenario(self) -> None:
+        self._add_second_match_in_second_scenario()
+        with contextlib.closing(self.connect()) as connection, connection:
+            for source, target in [(1, 3), (2, 4)]:
+                connection.execute(
+                    "INSERT INTO generazione (id_generazione,id_config_edart,indice_generazione,seed,data_generazione,stato) "
+                    "SELECT ?,id_config_edart,2,seed+10,data_generazione,stato FROM generazione WHERE id_generazione=?",
+                    (target, source),
+                )
+                connection.execute(
+                    "INSERT INTO segnale_eda (id_segnale,id_generazione,numero_campioni,formato_dati,percorso_file) "
+                    "SELECT ?,?,numero_campioni,formato_dati,? FROM segnale_eda WHERE id_segnale=?",
+                    (target, target, f"signals/test{target}.npz", source),
+                )
+                connection.execute(
+                    "INSERT INTO evento_scr_gt (id_segnale,numero_evento,driver_sample,onset_sample_gt,peak_sample_gt,amplitude_gt_us) "
+                    "SELECT ?,numero_evento,driver_sample,onset_sample_gt,peak_sample_gt,amplitude_gt_us FROM evento_scr_gt WHERE id_segnale=?",
+                    (target, source),
+                )
+                execution = connection.execute(
+                    "INSERT INTO esecuzione_tool (id_segnale,id_config_tool,data_inizio,data_fine,tempo_esecuzione_ms,stato) "
+                    "SELECT ?,id_config_tool,data_inizio,data_fine,tempo_esecuzione_ms,stato FROM esecuzione_tool WHERE id_segnale=?",
+                    (target, source),
+                ).lastrowid
+                connection.execute(
+                    "INSERT INTO evento_scr_tool (id_esecuzione_tool,numero_evento,peak_sample,amplitude_us) "
+                    "SELECT ?,numero_evento,peak_sample,amplitude_us FROM evento_scr_tool "
+                    "JOIN esecuzione_tool USING (id_esecuzione_tool) WHERE id_segnale=?",
+                    (execution, source),
+                )
+
+    def test_count_bland_altman_separates_scenarios_and_includes_unmatched_events(self) -> None:
+        self._add_second_signal_in_each_scenario()
+        run_matching_evaluation(self.database_path)
+        before = self.database_path.read_bytes()
+        with patch.object(plot_bland_altman, "mean_diff_plot", wraps=plot_bland_altman.mean_diff_plot) as draw:
+            paths = plot_bland_altman.create_bland_altman_plots(
+                self.database_path, self.database_path.parent / "counts", by_scenario=True,
+            )
+        self.assertEqual(len(paths), 2)
+        self.assertEqual([p.name.rsplit("_scenario_", 1)[1] for p in paths], ["1.png", "2.png"])
+        # Tre rilevamenti, due match: il conteggio comprende il falso positivo.
+        np.testing.assert_array_equal(draw.call_args_list[0].args[0], [3, 3])
+        np.testing.assert_array_equal(draw.call_args_list[0].args[1], [2, 2])
+        np.testing.assert_array_equal(draw.call_args_list[1].args[0], [2, 2])
+        np.testing.assert_array_equal(draw.call_args_list[1].args[1], [2, 2])
+        self.assertEqual(self.database_path.read_bytes(), before)
+        self.assertIn("2 segnali", draw.call_args_list[0].kwargs["ax"].get_title())
+        aggregate = plot_bland_altman.create_bland_altman_plots(self.database_path, self.database_path.parent / "counts")
+        self.assertEqual(len(aggregate), 1)
+
+    def test_count_bland_altman_requires_two_signals_per_scenario(self) -> None:
+        self._insert_second_signal_for_bland_altman()
+        run_matching_evaluation(self.database_path)
+        with self.assertRaisesRegex(ValueError, "scenario 1.*meno di due segnali"):
+            plot_bland_altman.create_bland_altman_plots(
+                self.database_path, self.database_path.parent / "counts", by_scenario=True,
+            )
+
+    def test_time_bland_altman_keeps_each_match_and_separates_scenarios(self) -> None:
+        self._add_second_match_in_second_scenario()
+        run_matching_evaluation(self.database_path)
+        before = self.database_path.read_bytes()
+        with patch.object(plot_bland_altman, "mean_diff_plot", wraps=plot_bland_altman.mean_diff_plot) as draw:
+            paths = plot_bland_altman.create_time_bland_altman_plots(self.database_path, self.database_path.parent / "plots")
+        self.assertEqual(len(paths), 2)
+        self.assertEqual([p.name.rsplit("_scenario_",1)[1] for p in paths], ["1.png","2.png"])
+        np.testing.assert_allclose(draw.call_args_list[0].args[0], [21/32,56/32])
+        np.testing.assert_allclose(draw.call_args_list[0].args[1], [20/32,40/32])
+        np.testing.assert_allclose(draw.call_args_list[1].args[0], [67/32,96/32])
+        np.testing.assert_allclose(draw.call_args_list[1].args[1], [64/32,96/32])
+        axis = draw.call_args_list[0].kwargs["ax"]
+        np.testing.assert_allclose(axis.collections[0].get_offsets()[:,1], [1/32,16/32])
+        self.assertIn("2 match di 1 segnale", axis.get_title())
+        self.assertEqual(self.database_path.read_bytes(), before)
+        for p in paths:
+            with Image.open(p) as image: image.verify()
+
+    def test_time_bland_altman_preserves_opposite_signed_errors(self) -> None:
+        with contextlib.closing(self.connect()) as connection, connection:
+            connection.execute("UPDATE evento_scr_tool SET peak_sample=39 WHERE numero_evento=2")
+        run_matching_evaluation(self.database_path)
+        with patch.object(plot_bland_altman,"mean_diff_plot",wraps=plot_bland_altman.mean_diff_plot) as draw:
+            plot_bland_altman.create_time_bland_altman_plots(self.database_path,self.database_path.parent/"plots")
+        differences=draw.call_args.args[0]-draw.call_args.args[1]
+        np.testing.assert_allclose(differences,[1/32,-1/32])
+        self.assertEqual(len(differences),2)
+
+    def test_time_bland_altman_uses_actual_sampling_rate(self) -> None:
+        with contextlib.closing(self.connect()) as connection, connection:
+            connection.execute("UPDATE configurazione_edart SET frequenza_campionamento_hz=64")
+            connection.execute("UPDATE configurazione_tool SET frequenza_campionamento_hz=64")
+        run_matching_evaluation(self.database_path)
+        with patch.object(plot_bland_altman,"mean_diff_plot",wraps=plot_bland_altman.mean_diff_plot) as draw:
+            plot_bland_altman.create_time_bland_altman_plots(self.database_path,self.database_path.parent/"plots")
+        np.testing.assert_allclose(draw.call_args.args[0],[21/64,56/64])
+        np.testing.assert_allclose(draw.call_args.args[1],[20/64,40/64])
+
+    def test_bland_altman_requires_two_matches_per_scenario(self) -> None:
+        self._insert_second_signal_for_bland_altman()
+        run_matching_evaluation(self.database_path)
+        for function in [plot_bland_altman.create_time_bland_altman_plots,plot_bland_altman.create_amplitude_bland_altman_plots]:
+            with self.assertRaisesRegex(ValueError,"scenario 2.*meno di due match"):
+                function(self.database_path,self.database_path.parent/"plots")
+
+    def test_amplitude_bland_altman_keeps_native_values_of_same_matches(self) -> None:
+        self._add_second_match_in_second_scenario()
+        run_matching_evaluation(self.database_path)
+        with patch.object(plot_bland_altman,"mean_diff_plot",wraps=plot_bland_altman.mean_diff_plot) as draw:
+            paths=plot_bland_altman.create_amplitude_bland_altman_plots(self.database_path,self.database_path.parent/"plots")
+        self.assertEqual(len(paths),2)
+        np.testing.assert_allclose(draw.call_args_list[0].args[0],[0.6,0.3])
+        np.testing.assert_allclose(draw.call_args_list[0].args[1],[0.5,0.4])
+        np.testing.assert_allclose(draw.call_args_list[1].args[0],[0.6,0.8])
+        np.testing.assert_allclose(draw.call_args_list[1].args[1],[0.5,0.5])
+        self.assertNotEqual(draw.call_args_list[0].kwargs["scatter_kwds"]["color"],draw.call_args_list[1].kwargs["scatter_kwds"]["color"])
+
+    def test_amplitude_bland_altman_filters_missing_amplitudes_only(self) -> None:
+        run_matching_evaluation(self.database_path)
+        rows = [dict(row) for row in load_matched_event_pairs(self.database_path)]
+        rows[0]["amplitude_tool_us"] = None
+        with patch.object(plot_bland_altman, "load_matched_event_pairs", return_value=rows):
+            with self.assertRaisesRegex(ValueError,"meno di due match validi"):
+                plot_bland_altman.create_amplitude_bland_altman_plots(self.database_path,self.database_path.parent/"plots")
+            self.assertEqual(len(plot_bland_altman.create_time_bland_altman_plots(self.database_path,self.database_path.parent/"plots")),1)
+
+    def test_matched_pairs_loader_returns_raw_values_and_filters_evaluation(self) -> None:
+        self._add_second_match_in_second_scenario()
+        run_matching_evaluation(self.database_path)
+        rows=load_matched_event_pairs(self.database_path)
+        self.assertEqual(len(rows),4)
+        self.assertEqual([r["id_config_edart"] for r in rows],[1,1,2,2])
+        self.assertEqual([r["peak_sample_tool"] for r in rows],[21,56,67,96])
+        self.assertEqual(len({r["id_abbinamento"] for r in rows}),4)
+        self.assertEqual(load_matched_event_pairs(self.database_path,"MISSING"),[])
+        with self.assertRaisesRegex(ValueError,"Nessuna coppia SCR abbinata"):
+            plot_bland_altman.create_time_bland_altman_plots(self.database_path,self.database_path.parent/"plots","MISSING")
+
+    def test_amplitude_means_loader_remains_available_for_other_analyses(self) -> None:
+        self._insert_second_signal_for_bland_altman()
+        run_matching_evaluation(self.database_path)
+        with contextlib.closing(self.connect()) as connection, connection:
+            connection.execute("DELETE FROM abbinamento_evento WHERE id_evento_gt=101")
+        rows=load_mean_matched_amplitudes(self.database_path,DEFAULT_EVALUATION_NAME)
+        self.assertEqual([r["numero_coppie_scr"] for r in rows],[2,0])
+        self.assertIsNone(rows[1]["ampiezza_gt_media_us"])
+        self.assertEqual(len(plot_bland_altman.create_amplitude_bland_altman_plots(self.database_path,self.database_path.parent/"plots")),1)
+
+    def test_bland_altman_cli_selects_measures_per_scenario(self) -> None:
+        self._add_second_signal_in_each_scenario()
+        run_matching_evaluation(self.database_path)
+        script=SRC_DIRECTORY/"eda_benchmark/evaluation/tool_evaluation/plot_bland_altman.py"
+        for measure,counts,times,amps in [("counts",3,0,0),("times",0,2,0),("amplitudes",0,0,2),("all",3,2,2)]:
+            with self.subTest(measure=measure):
+                output=self.database_path.parent/measure
+                with patch.object(sys,"argv",[str(script),"--database",str(self.database_path),"--output-directory",str(output),"--measure",measure]),contextlib.redirect_stdout(io.StringIO()):
+                    runpy.run_path(str(script),run_name="__main__")
+                self.assertEqual(len(list(output.glob("bland_altman_conteggio_*.png"))),counts)
+                self.assertEqual(len(list(output.glob("bland_altman_tempi_*_scenario_*.png"))),times)
+                self.assertEqual(len(list(output.glob("bland_altman_ampiezze_*_scenario_*.png"))),amps)
+                self.assertEqual(len(list(output.glob("*.png"))),counts+times+amps)
 
     def test_exports_current_csv_columns_with_signal_id_second(self) -> None:
         run_matching_evaluation(self.database_path)

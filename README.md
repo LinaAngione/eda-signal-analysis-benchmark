@@ -170,11 +170,12 @@ grafici ed eseguire:
 
 ```powershell
 python -m pip install -r requirements-plotting.txt
-python src/eda_benchmark/evaluation/tool_evaluation/plot_bland_altman.py
+python src/eda_benchmark/evaluation/tool_evaluation/plot_bland_altman.py --measure counts --output-directory results/figures/bland_altman/conteggi
 ```
 
 Lo script legge le valutazioni gia' presenti nel database senza modificarle e
-salva un PNG per configurazione in `results/figures/bland_altman/`. Accetta
+salva tre PNG complessivi e 30 PNG separati per tool e scenario (10 segnali
+per gruppo) in `results/figures/bland_altman/conteggi/`. Accetta
 `--database`, `--output-directory` e `--evaluation-name` per scegliere dati e
 destinazione. Ogni punto rappresenta un segnale: l'asse X e' la media dei due
 conteggi, l'asse Y e' `numero_eventi_tool - numero_eventi_gt`. Le linee sono
@@ -184,12 +185,54 @@ eventi della ground truth. Il diagramma dei conteggi non mostra quali singoli
 eventi siano stati abbinati correttamente: per quello servono precision, recall
 e F1. I limiti sono descrittivi: prima di interpretarli come limiti di
 concordanza generali, controllare se la dispersione delle differenze cresce
-con il numero di eventi e considerare che qui sono raggruppati scenari diversi.
+con il numero di eventi. Nei grafici complessivi sono raggruppati scenari diversi;
+nei grafici per scenario bias e limiti sono ricalcolati sui soli segnali di quel
+gruppo. La deviazione standard usa il divisore N (`ddof=0`); gli assi hanno scale
+comuni ai tool dello stesso scenario. I conteggi includono anche gli eventi non
+abbinati. Da Python, `create_bland_altman_plots(..., by_scenario=True)` genera
+soltanto i grafici per scenario; il valore predefinito mantiene quelli complessivi.
 
 Le ampiezze non sono incluse nel diagramma dei conteggi. La prima analisi delle
 ampiezze confronta gli output nativi di ciascun tool, dichiarando le rispettive
 definizioni e il riferimento teorico EDArt. Un'eventuale armonizzazione delle
 ampiezze costituisce una successiva analisi separata.
+
+## Bland-Altman dei singoli match, per scenario
+
+Per confrontare i tempi dei picchi o le ampiezze native di ogni coppia SCR
+abbinata, separando configurazione tool e scenario:
+
+```powershell
+python src/eda_benchmark/evaluation/tool_evaluation/plot_bland_altman.py --measure times --output-directory results/figures/bland_altman/tempi
+python src/eda_benchmark/evaluation/tool_evaluation/plot_bland_altman.py --measure amplitudes --output-directory results/figures/bland_altman/ampiezza
+```
+
+Ogni punto rappresenta un match, senza medie per segnale. Per i tempi si usa
+`peak_sample / frequenza_campionamento_hz`, in secondi dall'inizio del segnale.
+Per le ampiezze si usano i valori nativi GT e tool in microsiemens. L'asse X
+rimane la media dei due valori della singola coppia; l'asse Y e' tool meno GT.
+Le coppie con ampiezze mancanti/non finite sono escluse dal solo confronto
+delle ampiezze. Servono almeno due match validi per ciascun gruppo presente.
+Uno scenario senza match non produce un grafico.
+
+Si salva un PNG per combinazione tool/scenario: nel dataset corrente sono
+30 grafici dei tempi e 30 delle ampiezze. I nomi includono `tool_<id>` e
+`scenario_<id>`, con prefissi `bland_altman_tempi_scr_valutazione_` e
+`bland_altman_ampiezze_scr_valutazione_`. Per uno stesso scenario le scale
+sono uguali fra i tool. La linea dello zero e' evidenziata.
+
+Bias e limiti `bias +/- 1,96 * DS` sono calcolati sulle differenze dei singoli
+match di quel tool/scenario, con divisore N. Ogni match ha peso 1: i segnali
+con piu' match contribuiscono piu' punti. I limiti sono descrittivi, poiche'
+match dello stesso segnale possono essere correlati; non costituiscono una
+correzione per osservazioni ripetute. Si includono solo le coppie salvate
+entro la tolleranza scelta, senza falsi positivi/falsi negativi. Le ampiezze
+mantengono le proprie definizioni native, senza armonizzazione.
+
+I dati provengono da `load_matched_event_pairs()` e dalla vista canonica
+`vista_confronto_eventi`. Il database e il matching restano in sola lettura.
+Senza `--measure` si generano conteggi, tempi e ampiezze; `both` seleziona
+conteggi e tempi. I grafici dei conteggi mantengono un punto per segnale.
 
 ## Heatmap F1 e PPV per scenario e configurazione
 

@@ -375,6 +375,43 @@ records = [dict(row) for row in evaluations]
   segnale/configurazione, vengono restituite più righe; il grafico verifica
   separatamente l'indipendenza dei punti.
 
+### `load_matched_event_pairs(database_path, evaluation_name=DEFAULT_EVALUATION_NAME)`
+
+- **Descrizione:** una riga per coppia SCR salvata, senza medie per segnale.
+  Usata dai Bland-Altman dei tempi e delle ampiezze per scenario.
+- **Valore restituito:** `list[DatabaseRow]`, ordinata per configurazione tool,
+  scenario, segnale, ripetizione ed evento GT. Restituisce `[]` se non trova
+  match della valutazione richiesta. Campi:
+
+  ```text
+  id_valutazione, id_config_valutazione, id_config_tool, id_segnale,
+  id_config_edart, codice_scenario, descrizione_scenario, nome_tool, algoritmo,
+  numero_ripetizione, frequenza_campionamento_hz, tolleranza_picco_s,
+  id_abbinamento, id_evento_gt, id_evento_tool, numero_evento_gt,
+  numero_evento_tool, peak_sample_gt, peak_sample_tool, amplitude_gt_us,
+  amplitude_tool_us, errore_picco_s, errore_ampiezza_us
+  ```
+
+- **Effetti:** sola lettura della vista canonica `vista_confronto_eventi` e
+  dei metadati associati. Non modifica eventi, metriche o matching. Le ampiezze
+  sono native in µS; valori mancanti restano `None`. I tempi si ottengono
+  dividendo i campioni dei picchi per la frequenza del segnale.
+
+### `load_mean_matched_amplitudes(database_path, evaluation_name)`
+
+- **Descrizione:** legge le ampiezze medie GT e tool sulle stesse coppie SCR
+  abbinate, con una riga per valutazione del segnale/configurazione tool.
+- **Parametri:** `database_path: Path`; `evaluation_name: str`.
+- **Valore restituito:** `list[DatabaseRow]` con `id_valutazione`,
+  `id_config_tool`, `id_config_valutazione`, `id_segnale`, `id_config_edart`,
+  `nome_tool`, `algoritmo`, `numero_coppie_scr`, `ampiezza_gt_media_us` e
+  `ampiezza_tool_media_us`. L'ordine e' per tool, segnale e ripetizione.
+  Include soltanto esecuzioni completate della valutazione richiesta;
+  restituisce `[]` se non ne trova. I segnali senza match hanno conteggio 0
+  e medie `None`, non ampiezze zero. Le ampiezze sono native, in microsiemens.
+- **Effetti:** sola lettura. Non ricalcola il matching. Rimane disponibile per
+  analisi delle medie; i Bland-Altman correnti usano `load_matched_event_pairs`.
+
 ### `load_performance_metrics(database_path, evaluation_name)`
 
 - **Descrizione:** legge i dati necessari alle heatmap F1 e PPV da un unico
@@ -402,6 +439,12 @@ records = [dict(row) for row in evaluations]
   quel filtro.
 - **Valore restituito:** `list[SavedMatching]`, ordinata per segnale,
   configurazione tool e numero ripetizione.
+  Ogni oggetto contiene gli eventi `ground_truth` e `detections` con
+  `event_id`, `event_number` e `peak_sample`, e le coppie `pairs` come
+  `(id_evento_gt, id_evento_tool)`. Contiene anche
+  `evaluation_configuration_id`, `scenario_id` e `sampling_rate_hz` del
+  segnale per i grafici sui tempi. I tempi si ottengono come
+  `peak_sample / sampling_rate_hz`, con campioni numerati da zero.
 - **Errori:** `FileNotFoundError` se il database non esiste; `ValueError` se
   nessuna valutazione salvata corrisponde ai filtri, anche quando il nome richiesto
   non esiste.

@@ -29,7 +29,10 @@ DEFAULT_EVALUATION_NAME = "LIU_HARALICK_2002_TOL_0_5S"
 
 @contextmanager
 def open_database(
-    database_path: Path, *, read_only: bool = False, create: bool = False,
+    database_path: Path,
+    *,
+    read_only: bool = False,
+    create: bool = False,
 ) -> Iterator[sqlite3.Connection]:
     """Apre una connessione locale e la chiude sempre al termine dell'operazione.
 
@@ -44,7 +47,8 @@ def open_database(
         raise FileNotFoundError(f"Database non trovato: {database_path}")
     if read_only:
         connection = sqlite3.connect(
-            database_path.as_uri() + "?mode=ro", uri=True,
+            database_path.as_uri() + "?mode=ro",
+            uri=True,
         )
     else:
         connection = sqlite3.connect(database_path)
@@ -129,15 +133,13 @@ def load_signal_ids(database_path: Path, signal_id: int | None) -> list[int]:
                 (signal_id,),
             ).fetchall()
         else:
-            rows = connection.execute(
-                """
+            rows = connection.execute("""
                 SELECT s.id_segnale
                 FROM segnale_eda AS s
                 JOIN generazione AS g ON g.id_generazione = s.id_generazione
                 WHERE g.stato = 'COMPLETATA'
                 ORDER BY s.id_segnale
-                """
-            ).fetchall()
+                """).fetchall()
     if not rows:
         target = f" {signal_id}" if signal_id is not None else ""
         raise RuntimeError(f"Nessun segnale completato trovato{target}.")
@@ -353,7 +355,9 @@ def refresh_completed_timing(
             """,
             (execution_id,),
         ).fetchall()
-        measured = [(number, peak, amplitude) for number, peak, _, amplitude in detections]
+        measured = [
+            (number, peak, amplitude) for number, peak, _, amplitude in detections
+        ]
         if stored != measured:
             raise ValueError(
                 "I picchi o le ampiezze Ledalab sono cambiati; "
@@ -367,8 +371,13 @@ def refresh_completed_timing(
                 percorso_output = ?
             WHERE id_esecuzione_tool = ? AND stato = 'COMPLETATA'
             """,
-            (started_at, utc_now(), elapsed_ms,
-             stored_output_path(result_path), execution_id),
+            (
+                started_at,
+                utc_now(),
+                elapsed_ms,
+                stored_output_path(result_path),
+                execution_id,
+            ),
         )
         if updated.rowcount != 1:
             raise RuntimeError("L'esecuzione completata non e' piu' disponibile.")
@@ -397,7 +406,8 @@ def fail_execution(
 
 
 def load_signal_metadata(
-    database_path: Path, signal_id: int,
+    database_path: Path,
+    signal_id: int,
 ) -> tuple[tuple | None, list[GroundTruthEvent]]:
     """Restituisce metadati ed eventi GT senza lasciare la connessione aperta."""
 
@@ -458,7 +468,8 @@ def create_missing_generations(database_path: Path) -> list[int]:
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
         for configuration_id, planned in configurations:
             existing_indices = {
-                int(row[0]) for row in connection.execute(
+                int(row[0])
+                for row in connection.execute(
                     "SELECT indice_generazione FROM generazione WHERE id_config_edart = ?",
                     (configuration_id,),
                 )
@@ -481,20 +492,18 @@ def create_missing_generations(database_path: Path) -> list[int]:
 
 def pending_generation_ids(database_path: Path) -> list[int]:
     with open_database(database_path, read_only=True) as connection:
-        return [
-            int(row[0]) for row in connection.execute(
-                """
+        return [int(row[0]) for row in connection.execute("""
                 SELECT g.id_generazione
                 FROM generazione AS g
                 LEFT JOIN segnale_eda AS s ON s.id_generazione = g.id_generazione
                 WHERE g.stato = 'IN_CORSO' AND s.id_segnale IS NULL
                 ORDER BY g.id_generazione
-                """
-            )
-        ]
+                """)]
 
 
-def read_generation_parameters(database_path: Path, generation_id: int) -> GenerationParameters:
+def read_generation_parameters(
+    database_path: Path, generation_id: int
+) -> GenerationParameters:
     with open_database(database_path, read_only=True) as connection:
         row = connection.execute(
             """
@@ -512,15 +521,20 @@ def read_generation_parameters(database_path: Path, generation_id: int) -> Gener
         if row[3] != "IN_CORSO":
             raise ValueError(f"Generazione {generation_id} in stato {row[3]!r}.")
         return GenerationParameters(
-            generation_id=int(row[0]), scenario_code=str(row[1]), seed=int(row[2]),
-            duration_s=float(row[4]), fs=float(row[5]),
+            generation_id=int(row[0]),
+            scenario_code=str(row[1]),
+            seed=int(row[2]),
+            duration_s=float(row[4]),
+            fs=float(row[5]),
             lambda_scr_s=float(row[6]),
             lambda_art_s=None if row[7] is None else float(row[7]),
             snr_target_db=None if row[8] is None else float(row[8]),
         )
 
 
-def mark_generation_failed(database_path: Path, generation_id: int, error: Exception) -> None:
+def mark_generation_failed(
+    database_path: Path, generation_id: int, error: Exception
+) -> None:
     with open_database(database_path) as connection:
         connection.execute(
             """
@@ -554,8 +568,7 @@ def save_generated_signal(
                 percorso_file, percorso_immagine
             ) VALUES (?, ?, 'NPZ_COMPRESSO', ?, ?)
             """,
-            (generation_id, expected_samples, npz_path,
-             image_path),
+            (generation_id, expected_samples, npz_path, image_path),
         )
         signal_id = int(cursor.lastrowid)
         connection.executemany(
@@ -578,7 +591,9 @@ def save_generated_signal(
             (effective_snr, len(events), artifact_count, generation_id),
         )
         if updated.rowcount != 1:
-            raise RuntimeError(f"Impossibile completare la generazione {generation_id}.")
+            raise RuntimeError(
+                f"Impossibile completare la generazione {generation_id}."
+            )
 
     return signal_id
 
@@ -592,12 +607,20 @@ def _equal(stored: Any, requested: Any) -> bool:
     return stored == requested
 
 
-def save_scenarios(database_path: Path, scenarios: list[dict[str, Any]]) -> tuple[int, int]:
+def save_scenarios(
+    database_path: Path, scenarios: list[dict[str, Any]]
+) -> tuple[int, int]:
     database_path = database_path.resolve()
 
     columns = (
-        "numero_segnali_previsti", "durata_s", "frequenza_campionamento_hz",
-        "codice_scenario", "descrizione", "lambda_scr_s", "snr_target_db", "lambda_art_s",
+        "numero_segnali_previsti",
+        "durata_s",
+        "frequenza_campionamento_hz",
+        "codice_scenario",
+        "descrizione",
+        "lambda_scr_s",
+        "snr_target_db",
+        "lambda_art_s",
     )
     created = 0
     existing_count = 0
@@ -605,7 +628,8 @@ def save_scenarios(database_path: Path, scenarios: list[dict[str, Any]]) -> tupl
         for scenario in scenarios:
             row = connection.execute(
                 f"SELECT {', '.join(columns)} FROM configurazione_edart "
-                "WHERE codice_scenario = ?", (scenario["codice_scenario"],),
+                "WHERE codice_scenario = ?",
+                (scenario["codice_scenario"],),
             ).fetchone()
             requested = tuple(scenario[column] for column in columns)
             if row is not None:
@@ -618,7 +642,8 @@ def save_scenarios(database_path: Path, scenarios: list[dict[str, Any]]) -> tupl
             placeholders = ", ".join("?" for _ in columns)
             connection.execute(
                 f"INSERT INTO configurazione_edart ({', '.join(columns)}) "
-                f"VALUES ({placeholders})", requested,
+                f"VALUES ({placeholders})",
+                requested,
             )
             created += 1
 
@@ -626,7 +651,9 @@ def save_scenarios(database_path: Path, scenarios: list[dict[str, Any]]) -> tupl
             "SELECT COUNT(*), SUM(numero_segnali_previsti) FROM configurazione_edart"
         ).fetchone()
         if total != 10 or planned != 100:
-            raise RuntimeError(f"Attese 10 configurazioni/100 segnali; trovati {total}/{planned}.")
+            raise RuntimeError(
+                f"Attese 10 configurazioni/100 segnali; trovati {total}/{planned}."
+            )
     return created, existing_count
 
 
@@ -696,7 +723,11 @@ def save_tool_configurations(
 
 
 def save_evaluation_configuration(
-    database_path: Path, name: str, tolerance: float, strategy: str, note: str,
+    database_path: Path,
+    name: str,
+    tolerance: float,
+    strategy: str,
+    note: str,
 ) -> tuple[int, bool]:
     """Inserisce la configurazione Liu-Haralick; restituisce ID e stato creato."""
 
@@ -727,8 +758,7 @@ def save_evaluation_configuration(
             )
             if not is_same:
                 raise ValueError(
-                    f"La configurazione {name} esiste "
-                    "con valori diversi."
+                    f"La configurazione {name} esiste " "con valori diversi."
                 )
             return int(configuration_id), False
 
@@ -808,11 +838,16 @@ SELECT
     m.id_config_tool,
     m.id_config_valutazione,
     m.id_segnale,
+    g.id_config_edart,
     t.nome AS nome_tool,
     ct.algoritmo,
     m.numero_eventi_gt,
     m.numero_eventi_tool
 FROM vista_metriche_valutazione AS m
+JOIN segnale_eda AS s
+    ON s.id_segnale = m.id_segnale
+JOIN generazione AS g
+    ON g.id_generazione = s.id_generazione
 JOIN configurazione_tool AS ct ON ct.id_config_tool = m.id_config_tool
 JOIN tool_eda AS t ON t.id_tool = ct.id_tool
 JOIN configurazione_valutazione AS cv
@@ -829,6 +864,99 @@ def load_event_counts(database_path: Path, evaluation_name: str) -> list[Databas
         connection.row_factory = sqlite3.Row
         rows = connection.execute(COUNT_QUERY, (evaluation_name,)).fetchall()
     return rows
+
+
+MATCHED_EVENT_PAIRS_QUERY = """
+SELECT
+    m.id_valutazione, v.id_config_valutazione, e.id_config_tool, e.id_segnale,
+    g.id_config_edart, ce.codice_scenario, ce.descrizione AS descrizione_scenario,
+    t.nome AS nome_tool, ct.algoritmo, e.numero_ripetizione,
+    ce.frequenza_campionamento_hz, cv.tolleranza_picco_s,
+    a.id_abbinamento, gt.id_evento_gt, et.id_evento_tool,
+    m.numero_evento_gt, m.numero_evento_tool,
+    m.peak_sample_gt, m.peak_sample_tool,
+    m.amplitude_gt_us, m.amplitude_tool_us,
+    m.errore_picco_s, m.errore_ampiezza_us
+FROM vista_confronto_eventi AS m
+JOIN valutazione_esecuzione AS v USING (id_valutazione)
+JOIN esecuzione_tool AS e USING (id_esecuzione_tool)
+JOIN configurazione_tool AS ct USING (id_config_tool)
+JOIN tool_eda AS t USING (id_tool)
+JOIN configurazione_valutazione AS cv USING (id_config_valutazione)
+JOIN segnale_eda AS s ON s.id_segnale = e.id_segnale
+JOIN generazione AS g USING (id_generazione)
+JOIN configurazione_edart AS ce USING (id_config_edart)
+JOIN evento_scr_gt AS gt
+    ON gt.id_segnale = e.id_segnale AND gt.numero_evento = m.numero_evento_gt
+JOIN evento_scr_tool AS et
+    ON et.id_esecuzione_tool = e.id_esecuzione_tool
+    AND et.numero_evento = m.numero_evento_tool
+JOIN abbinamento_evento AS a
+    ON a.id_valutazione = v.id_valutazione
+    AND a.id_evento_gt = gt.id_evento_gt AND a.id_evento_tool = et.id_evento_tool
+WHERE cv.nome = ? AND e.stato = 'COMPLETATA'
+ORDER BY e.id_config_tool, g.id_config_edart, e.id_segnale,
+         e.numero_ripetizione, m.numero_evento_gt
+"""
+
+
+def load_matched_event_pairs(
+    database_path: Path, evaluation_name: str = DEFAULT_EVALUATION_NAME,
+) -> list[DatabaseRow]:
+    """Legge una riga per match salvato, con picchi, ampiezze e scenario.
+
+    I valori delle ampiezze restano nativi; i campi NULL restano None.
+    Non media gli eventi e non modifica il matching o il database.
+    """
+
+    with open_database(database_path, read_only=True) as connection:
+        connection.row_factory = sqlite3.Row
+        return connection.execute(
+            MATCHED_EVENT_PAIRS_QUERY, (evaluation_name,),
+        ).fetchall()
+
+
+MEAN_MATCHED_AMPLITUDE_QUERY = """
+SELECT
+    v.id_valutazione,
+    e.id_config_tool,
+    v.id_config_valutazione,
+    e.id_segnale,
+    g.id_config_edart,
+    t.nome AS nome_tool,
+    ct.algoritmo,
+    COUNT(a.id_abbinamento) AS numero_coppie_scr,
+    AVG(gt.amplitude_gt_us) AS ampiezza_gt_media_us,
+    AVG(et.amplitude_us) AS ampiezza_tool_media_us
+FROM valutazione_esecuzione AS v
+JOIN esecuzione_tool AS e USING (id_esecuzione_tool)
+JOIN configurazione_tool AS ct USING (id_config_tool)
+JOIN tool_eda AS t USING (id_tool)
+JOIN configurazione_valutazione AS cv USING (id_config_valutazione)
+JOIN segnale_eda AS s ON s.id_segnale = e.id_segnale
+JOIN generazione AS g USING (id_generazione)
+LEFT JOIN abbinamento_evento AS a USING (id_valutazione)
+LEFT JOIN evento_scr_gt AS gt USING (id_evento_gt)
+LEFT JOIN evento_scr_tool AS et USING (id_evento_tool)
+WHERE cv.nome = ? AND e.stato = 'COMPLETATA'
+GROUP BY v.id_valutazione
+ORDER BY e.id_config_tool, e.id_segnale, e.numero_ripetizione
+"""
+
+
+def load_mean_matched_amplitudes(
+    database_path: Path, evaluation_name: str,
+) -> list[DatabaseRow]:
+    """Legge le ampiezze medie delle stesse SCR abbinate, per segnale e tool.
+
+    Le valutazioni senza match hanno numero_coppie_scr = 0 e medie NULL.
+    """
+
+    with open_database(database_path, read_only=True) as connection:
+        connection.row_factory = sqlite3.Row
+        return connection.execute(
+            MEAN_MATCHED_AMPLITUDE_QUERY, (evaluation_name,),
+        ).fetchall()
 
 
 CONFIGURATION_QUERY = """
@@ -867,7 +995,8 @@ ORDER BY m.id_config_tool, ce.id_config_edart, m.id_valutazione
 
 
 def load_performance_metrics(
-    database_path: Path, evaluation_name: str,
+    database_path: Path,
+    evaluation_name: str,
 ) -> tuple[list[DatabaseRow], list[DatabaseRow], list[DatabaseRow]]:
     """Legge configurazioni, scenari e metriche da un unico snapshot."""
 
@@ -915,6 +1044,9 @@ class SavedMatching:
     ground_truth: tuple[PeakEvent, ...]
     detections: tuple[PeakEvent, ...]
     pairs: tuple[tuple[int, int], ...]
+    evaluation_configuration_id: int
+    scenario_id: int
+    sampling_rate_hz: float
 
 
 def load_saved_matchings(
@@ -932,19 +1064,29 @@ def load_saved_matchings(
             """
             SELECT v.id_valutazione, e.id_segnale, e.id_config_tool,
                    t.codice_tool, t.nome, ct.algoritmo, e.numero_ripetizione,
-                   cv.tolleranza_picco_s, e.id_esecuzione_tool
+                   cv.tolleranza_picco_s, e.id_esecuzione_tool,
+                   cv.id_config_valutazione, g.id_config_edart,
+                   ce.frequenza_campionamento_hz
             FROM valutazione_esecuzione AS v
             JOIN esecuzione_tool AS e USING (id_esecuzione_tool)
             JOIN configurazione_tool AS ct USING (id_config_tool)
             JOIN tool_eda AS t USING (id_tool)
             JOIN configurazione_valutazione AS cv USING (id_config_valutazione)
+            JOIN segnale_eda AS s ON s.id_segnale = e.id_segnale
+            JOIN generazione AS g ON g.id_generazione = s.id_generazione
+            JOIN configurazione_edart AS ce USING (id_config_edart)
             WHERE cv.nome = ? AND e.stato = 'COMPLETATA'
               AND (? IS NULL OR e.id_segnale = ?)
               AND (? IS NULL OR e.id_config_tool = ?)
             ORDER BY e.id_segnale, e.id_config_tool, e.numero_ripetizione
             """,
-            (evaluation_name, signal_id, signal_id,
-             tool_configuration_id, tool_configuration_id),
+            (
+                evaluation_name,
+                signal_id,
+                signal_id,
+                tool_configuration_id,
+                tool_configuration_id,
+            ),
         ).fetchall()
         if not evaluations:
             raise ValueError(
@@ -959,31 +1101,47 @@ def load_saved_matchings(
                 SELECT id_evento_gt, numero_evento, peak_sample_gt
                 FROM evento_scr_gt WHERE id_segnale = ?
                 ORDER BY numero_evento
-                """, (row[1],),
+                """,
+                (row[1],),
             ).fetchall()
             tool_rows = connection.execute(
                 """
                 SELECT id_evento_tool, numero_evento, peak_sample
                 FROM evento_scr_tool WHERE id_esecuzione_tool = ?
                 ORDER BY numero_evento
-                """, (row[8],),
+                """,
+                (row[8],),
             ).fetchall()
             pairs = connection.execute(
                 """
                 SELECT id_evento_gt, id_evento_tool
                 FROM abbinamento_evento WHERE id_valutazione = ?
                 ORDER BY id_evento_gt, id_evento_tool
-                """, (row[0],),
+                """,
+                (row[0],),
             ).fetchall()
-            matchings.append(SavedMatching(
-                evaluation_id=int(row[0]), signal_id=int(row[1]),
-                tool_configuration_id=int(row[2]), tool_code=str(row[3]),
-                tool_name=str(row[4]), algorithm=str(row[5]),
-                repetition=int(row[6]), tolerance_seconds=float(row[7]),
-                ground_truth=tuple(PeakEvent(*map(int, event)) for event in gt_rows),
-                detections=tuple(PeakEvent(*map(int, event)) for event in tool_rows),
-                pairs=tuple((int(gt), int(tool)) for gt, tool in pairs),
-            ))
+            matchings.append(
+                SavedMatching(
+                    evaluation_id=int(row[0]),
+                    signal_id=int(row[1]),
+                    tool_configuration_id=int(row[2]),
+                    tool_code=str(row[3]),
+                    tool_name=str(row[4]),
+                    algorithm=str(row[5]),
+                    repetition=int(row[6]),
+                    tolerance_seconds=float(row[7]),
+                    ground_truth=tuple(
+                        PeakEvent(*map(int, event)) for event in gt_rows
+                    ),
+                    detections=tuple(
+                        PeakEvent(*map(int, event)) for event in tool_rows
+                    ),
+                    pairs=tuple((int(gt), int(tool)) for gt, tool in pairs),
+                    evaluation_configuration_id=int(row[9]),
+                    scenario_id=int(row[10]),
+                    sampling_rate_hz=float(row[11]),
+                )
+            )
     return matchings
 
 
@@ -1064,7 +1222,10 @@ def recalculate_evaluations(
             ).fetchall()
 
             pairs = evaluate_events(
-                ground_truth, detections, tolerance_seconds, float(sampling_rate_hz),
+                ground_truth,
+                detections,
+                tolerance_seconds,
+                float(sampling_rate_hz),
             )
 
             evaluation = connection.execute(
@@ -1119,8 +1280,7 @@ def load_dataset_characteristics(
         connection.row_factory = sqlite3.Row
         if connection.execute("PRAGMA foreign_key_check").fetchall():
             raise ValueError("Il database contiene violazioni delle chiavi esterne.")
-        signals = connection.execute(
-            """
+        signals = connection.execute("""
             SELECT s.id_segnale, s.numero_campioni, g.id_generazione,
                    g.numero_scr_effettivo, c.id_config_edart, c.codice_scenario,
                    c.descrizione, c.durata_s, c.frequenza_campionamento_hz,
@@ -1132,10 +1292,8 @@ def load_dataset_characteristics(
             WHERE g.stato = 'COMPLETATA'
             GROUP BY s.id_segnale
             ORDER BY c.id_config_edart, s.id_segnale
-            """
-        ).fetchall()
-        events = connection.execute(
-            """
+            """).fetchall()
+        events = connection.execute("""
             SELECT e.id_evento_gt, e.id_segnale, e.numero_evento,
                    e.peak_sample_gt, e.amplitude_gt_us
             FROM evento_scr_gt AS e
@@ -1143,8 +1301,7 @@ def load_dataset_characteristics(
             JOIN generazione AS g USING (id_generazione)
             WHERE g.stato = 'COMPLETATA'
             ORDER BY e.id_segnale, e.numero_evento
-            """
-        ).fetchall()
+            """).fetchall()
     return signals, events
 
 
@@ -1154,15 +1311,12 @@ def load_dataset_validation_data(database_path: Path) -> dict[str, Any]:
 
     with open_database(database_path, read_only=True) as connection:
         return {
-            "configurations": connection.execute(
-                """
+            "configurations": connection.execute("""
                 SELECT id_config_edart, codice_scenario, numero_segnali_previsti,
                        frequenza_campionamento_hz, snr_target_db, lambda_art_s
                 FROM configurazione_edart ORDER BY id_config_edart
-                """
-            ).fetchall(),
-            "generations": connection.execute(
-                """
+                """).fetchall(),
+            "generations": connection.execute("""
                 SELECT g.id_generazione, g.id_config_edart, g.indice_generazione,
                        g.stato, g.snr_effettivo_db, g.numero_scr_effettivo,
                        g.numero_artefatti_effettivo, s.id_segnale,
@@ -1170,9 +1324,10 @@ def load_dataset_validation_data(database_path: Path) -> dict[str, Any]:
                 FROM generazione AS g
                 LEFT JOIN segnale_eda AS s USING (id_generazione)
                 ORDER BY g.id_generazione
-                """
+                """).fetchall(),
+            "foreign_key_violations": connection.execute(
+                "PRAGMA foreign_key_check"
             ).fetchall(),
-            "foreign_key_violations": connection.execute("PRAGMA foreign_key_check").fetchall(),
             "events": connection.execute(
                 "SELECT id_segnale, driver_sample, peak_sample_gt FROM evento_scr_gt "
                 "ORDER BY id_segnale, numero_evento"
@@ -1208,17 +1363,18 @@ def load_tool_validation_data(database_path: Path) -> dict[str, Any]:
         ).fetchall()
         if not REQUIRED_TOOL_VIEWS <= {row[0] for row in views}:
             raise ValueError("Viste di valutazione mancanti.")
-        foreign_key_violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+        foreign_key_violations = connection.execute(
+            "PRAGMA foreign_key_check"
+        ).fetchall()
         tool_codes = connection.execute("SELECT codice_tool FROM tool_eda").fetchall()
-        event_columns = connection.execute("PRAGMA table_info(evento_scr_tool)").fetchall()
-        configurations = connection.execute(
-            """
+        event_columns = connection.execute(
+            "PRAGMA table_info(evento_scr_tool)"
+        ).fetchall()
+        configurations = connection.execute("""
             SELECT id_config_tool, parametri_json, ambiente_json
             FROM configurazione_tool
-            """
-        ).fetchall()
-        events = connection.execute(
-            """
+            """).fetchall()
+        events = connection.execute("""
             SELECT et.id_esecuzione_tool, et.numero_evento, et.peak_sample,
                    s.numero_campioni
             FROM evento_scr_tool AS et
@@ -1226,10 +1382,8 @@ def load_tool_validation_data(database_path: Path) -> dict[str, Any]:
                 ON e.id_esecuzione_tool = et.id_esecuzione_tool
             JOIN segnale_eda AS s ON s.id_segnale = e.id_segnale
             ORDER BY et.id_esecuzione_tool, et.numero_evento
-            """
-        ).fetchall()
-        incoherent_matches = connection.execute(
-            """
+            """).fetchall()
+        incoherent_matches = connection.execute("""
             SELECT a.id_abbinamento
             FROM abbinamento_evento AS a
             JOIN valutazione_esecuzione AS v
@@ -1249,16 +1403,13 @@ def load_tool_validation_data(database_path: Path) -> dict[str, Any]:
                OR gt.id_segnale <> e.id_segnale
                OR ABS(et.peak_sample - gt.peak_sample_gt)
                     / ce.frequenza_campionamento_hz > cv.tolleranza_picco_s
-            """
-        ).fetchall()
-        metrics = connection.execute(
-            """
+            """).fetchall()
+        metrics = connection.execute("""
             SELECT id_valutazione, numero_eventi_gt, numero_eventi_tool,
                    veri_positivi, falsi_positivi, falsi_negativi,
                    precisione, richiamo, f1_score
             FROM vista_metriche_valutazione
-            """
-        ).fetchall()
+            """).fetchall()
         counts = {
             table: connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
             for table in REQUIRED_TOOL_TABLES
