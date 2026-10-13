@@ -1,0 +1,5 @@
+# Generazione dei segnali e del riepilogo Excel della ground truth.
+numpy>=1.26,<3
+scipy>=1.11,<2
+matplotlib>=3.10,<4
+openpyxl>=3.1,<4

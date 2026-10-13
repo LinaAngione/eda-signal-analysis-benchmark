@@ -24,7 +24,7 @@ DEFAULT_DATABASE_PATH = (
 GroundTruthEvent = tuple[int, int, float]
 Detection = tuple[int, int, float, float]
 DatabaseRow = sqlite3.Row
-DEFAULT_EVALUATION_NAME = "LIU_HARALICK_2002_TOL_0_5S"
+DEFAULT_EVALUATION_NAME = "LIU_HARALICK_TOL_0_7S"
 
 
 @contextmanager
@@ -610,6 +610,8 @@ def _equal(stored: Any, requested: Any) -> bool:
 def save_scenarios(
     database_path: Path, scenarios: list[dict[str, Any]]
 ) -> tuple[int, int]:
+    if not scenarios:
+        raise ValueError("Definire almeno uno scenario in SCENARIOS.")
     database_path = database_path.resolve()
 
     columns = (
@@ -635,7 +637,8 @@ def save_scenarios(
             if row is not None:
                 if not all(_equal(old, new) for old, new in zip(row, requested)):
                     raise ValueError(
-                        f"Lo scenario {scenario['codice_scenario']} esiste con valori diversi."
+                        f"Lo scenario {scenario['codice_scenario']} esiste con valori diversi. "
+                        "Per modificarlo, usare un nuovo database con --database."
                     )
                 existing_count += 1
                 continue
@@ -647,13 +650,6 @@ def save_scenarios(
             )
             created += 1
 
-        total, planned = connection.execute(
-            "SELECT COUNT(*), SUM(numero_segnali_previsti) FROM configurazione_edart"
-        ).fetchone()
-        if total != 10 or planned != 100:
-            raise RuntimeError(
-                f"Attese 10 configurazioni/100 segnali; trovati {total}/{planned}."
-            )
     return created, existing_count
 
 
@@ -780,6 +776,38 @@ def save_evaluation_configuration(
 
 
 # Letture per esportazioni e grafici.
+EVALUATION_VIEWS = ("vista_confronto_eventi", "vista_metriche_valutazione")
+
+
+def load_evaluation_views(database_path: Path) -> dict[str, tuple[tuple[str, ...], list[tuple]]]:
+    """Esporta tutte le colonne delle due viste da uno stesso snapshot."""
+    with open_database(database_path, read_only=True) as connection:
+        result = {}
+        for name in EVALUATION_VIEWS:
+            cursor = connection.execute(f"SELECT * FROM {name} ORDER BY 1, 2, 3, 4, 5, 6")
+            result[name] = (tuple(column[0] for column in cursor.description), cursor.fetchall())
+    return result
+
+
+def load_report_evaluation(database_path: Path, evaluation_name: str | None = None) -> DatabaseRow:
+    """Seleziona una valutazione salvata; con piu' configurazioni il nome serve."""
+    with open_database(database_path, read_only=True) as connection:
+        connection.row_factory = sqlite3.Row
+        rows = connection.execute("""
+            SELECT DISTINCT c.id_config_valutazione, c.nome, c.tolleranza_picco_s
+            FROM configurazione_valutazione AS c
+            JOIN valutazione_esecuzione AS v USING (id_config_valutazione)
+            WHERE (? IS NULL OR c.nome = ?)
+            ORDER BY c.id_config_valutazione
+            """, (evaluation_name, evaluation_name)).fetchall()
+    if len(rows) != 1:
+        raise ValueError(
+            "Serve una sola valutazione salvata: indicare --evaluation-name. "
+            "Configurazioni trovate: " + ", ".join(row["nome"] for row in rows)
+        )
+    return rows[0]
+
+
 EXPORT_QUERY = """
 SELECT
     m.id_valutazione,
@@ -901,7 +929,8 @@ ORDER BY e.id_config_tool, g.id_config_edart, e.id_segnale,
 
 
 def load_matched_event_pairs(
-    database_path: Path, evaluation_name: str = DEFAULT_EVALUATION_NAME,
+    database_path: Path,
+    evaluation_name: str = DEFAULT_EVALUATION_NAME,
 ) -> list[DatabaseRow]:
     """Legge una riga per match salvato, con picchi, ampiezze e scenario.
 
@@ -912,7 +941,8 @@ def load_matched_event_pairs(
     with open_database(database_path, read_only=True) as connection:
         connection.row_factory = sqlite3.Row
         return connection.execute(
-            MATCHED_EVENT_PAIRS_QUERY, (evaluation_name,),
+            MATCHED_EVENT_PAIRS_QUERY,
+            (evaluation_name,),
         ).fetchall()
 
 
@@ -945,7 +975,8 @@ ORDER BY e.id_config_tool, e.id_segnale, e.numero_ripetizione
 
 
 def load_mean_matched_amplitudes(
-    database_path: Path, evaluation_name: str,
+    database_path: Path,
+    evaluation_name: str,
 ) -> list[DatabaseRow]:
     """Legge le ampiezze medie delle stesse SCR abbinate, per segnale e tool.
 
@@ -955,7 +986,8 @@ def load_mean_matched_amplitudes(
     with open_database(database_path, read_only=True) as connection:
         connection.row_factory = sqlite3.Row
         return connection.execute(
-            MEAN_MATCHED_AMPLITUDE_QUERY, (evaluation_name,),
+            MEAN_MATCHED_AMPLITUDE_QUERY,
+            (evaluation_name,),
         ).fetchall()
 
 
@@ -1284,6 +1316,9 @@ def load_dataset_characteristics(
             SELECT s.id_segnale, s.numero_campioni, g.id_generazione,
                    g.numero_scr_effettivo, c.id_config_edart, c.codice_scenario,
                    c.descrizione, c.durata_s, c.frequenza_campionamento_hz,
+                   g.seed, g.indice_generazione, g.numero_artefatti_effettivo,
+                   c.lambda_scr_s, c.lambda_art_s, c.snr_target_db,
+                   g.snr_effettivo_db, g.stato,
                    COUNT(e.id_evento_gt) AS numero_picchi_gt
             FROM segnale_eda AS s
             JOIN generazione AS g USING (id_generazione)
@@ -1295,7 +1330,8 @@ def load_dataset_characteristics(
             """).fetchall()
         events = connection.execute("""
             SELECT e.id_evento_gt, e.id_segnale, e.numero_evento,
-                   e.peak_sample_gt, e.amplitude_gt_us
+                   e.peak_sample_gt, e.amplitude_gt_us,
+                   e.driver_sample, e.onset_sample_gt
             FROM evento_scr_gt AS e
             JOIN segnale_eda AS s USING (id_segnale)
             JOIN generazione AS g USING (id_generazione)

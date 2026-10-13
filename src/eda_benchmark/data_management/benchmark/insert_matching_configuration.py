@@ -6,7 +6,6 @@ import argparse
 import sys
 from pathlib import Path
 
-
 SRC_DIRECTORY = Path(__file__).resolve().parents[3]
 if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
@@ -20,8 +19,7 @@ from eda_benchmark.evaluation.matching_evaluation.LiuHaralick_event_matching imp
     LIU_HARALICK_STRATEGY,
 )
 
-
-DEFAULT_PEAK_TOLERANCE_SECONDS = 0.5
+DEFAULT_PEAK_TOLERANCE_SECONDS = 0.7
 DEFAULT_EVALUATION_NOTE = (
     "Tolleranza inclusiva. Il matching massimizza prima il numero di coppie "
     "valide e, a parita', minimizza l'errore temporale assoluto totale."
@@ -32,8 +30,11 @@ def insert_matching_configuration(database_path: Path) -> tuple[int, bool]:
     """Registra la configurazione Liu-Haralick nel modulo DB condiviso."""
 
     return save_evaluation_configuration(
-        database_path, DEFAULT_EVALUATION_NAME, DEFAULT_PEAK_TOLERANCE_SECONDS,
-        LIU_HARALICK_STRATEGY, DEFAULT_EVALUATION_NOTE,
+        database_path,
+        DEFAULT_EVALUATION_NAME,
+        DEFAULT_PEAK_TOLERANCE_SECONDS,
+        LIU_HARALICK_STRATEGY,
+        DEFAULT_EVALUATION_NOTE,
     )
 
 

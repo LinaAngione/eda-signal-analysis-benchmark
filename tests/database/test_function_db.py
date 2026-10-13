@@ -1,5 +1,7 @@
-"""Verifica che le connessioni condivise proteggano il database in lettura."""
+"""Verifica connessioni condivise e dataset con quantita' variabili."""
 
+import contextlib
+import io
 import sqlite3
 import sys
 import tempfile
@@ -12,9 +14,12 @@ from eda_benchmark.data_management.function_db.function_db import (  # noqa: E40
     create_missing_generations,
     open_database,
     save_generated_signal,
+    save_scenarios,
 )
 from eda_benchmark.data_management.dataset.init_database import initialize_database  # noqa: E402
-from eda_benchmark.data_management.dataset.insert_scenario import insert_scenario  # noqa: E402
+from eda_benchmark.data_management.dataset.insert_scenario import SCENARIOS, insert_scenario  # noqa: E402
+from eda_benchmark.data_management.dataset.generate_and_store_signal import generate_and_store_signal  # noqa: E402
+from eda_benchmark.data_management.dataset.validate_dataset import validate_dataset  # noqa: E402
 
 
 class DatabaseConnectionTest(unittest.TestCase):
@@ -116,6 +121,86 @@ class DatabaseConnectionTest(unittest.TestCase):
                     (generation_id,),
                 ).fetchone(), ("COMPLETATA", 1))
                 self.assertEqual(reader.execute("PRAGMA foreign_key_check").fetchall(), [])
+
+
+class VariableDatasetTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temporary_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary_directory.cleanup)
+        self.database_path = Path(self.temporary_directory.name) / "dataset.sqlite3"
+        with contextlib.redirect_stdout(io.StringIO()):
+            initialize_database(self.database_path)
+
+    def test_plans_more_than_100_signals_and_variable_scenario_counts(self) -> None:
+        for counts in ([20] * 10, [1, 2, 4]):
+            with self.subTest(counts=counts):
+                path = self.database_path.parent / f"dataset_{len(counts)}.sqlite3"
+                with contextlib.redirect_stdout(io.StringIO()):
+                    initialize_database(path)
+                scenarios = [dict(scenario, numero_segnali_previsti=count)
+                             for scenario, count in zip(SCENARIOS, counts)]
+                self.assertEqual(save_scenarios(path, scenarios), (len(counts), 0))
+                self.assertEqual(save_scenarios(path, scenarios), (0, len(counts)))
+                self.assertEqual(len(create_missing_generations(path)), sum(counts))
+                self.assertEqual(create_missing_generations(path), [])
+                with open_database(path, read_only=True) as connection:
+                    self.assertEqual(connection.execute(
+                        "SELECT COUNT(*) FROM generazione GROUP BY id_config_edart "
+                        "ORDER BY id_config_edart"
+                    ).fetchall(), [(count,) for count in counts])
+                    self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
+
+    def test_empty_scenario_list_is_rejected(self) -> None:
+        with self.assertRaisesRegex(ValueError, "almeno uno scenario"):
+            save_scenarios(self.database_path, [])
+
+    def test_nonpositive_counts_are_rejected_atomically(self) -> None:
+        for count in (0, -1):
+            with self.subTest(count=count):
+                with self.assertRaises(sqlite3.IntegrityError):
+                    save_scenarios(self.database_path, [SCENARIOS[0],
+                        dict(SCENARIOS[1], numero_segnali_previsti=count)])
+                with open_database(self.database_path, read_only=True) as connection:
+                    self.assertEqual(connection.execute(
+                        "SELECT COUNT(*) FROM configurazione_edart"
+                    ).fetchone()[0], 0)
+
+    def test_existing_scenario_changes_leave_database_unchanged(self) -> None:
+        save_scenarios(self.database_path, [SCENARIOS[0]])
+        before = self.database_path.read_bytes()
+        with self.assertRaisesRegex(ValueError, "nuovo database"):
+            save_scenarios(self.database_path, [SCENARIOS[1],
+                dict(SCENARIOS[0], numero_segnali_previsti=20)])
+        self.assertEqual(self.database_path.read_bytes(), before)
+
+    def test_validator_rejects_database_without_scenarios(self) -> None:
+        with self.assertRaisesRegex(ValueError, "non contiene scenari"):
+            validate_dataset(self.database_path)
+
+    def test_real_generation_and_validation_use_each_scenario_count(self) -> None:
+        scenarios = [dict(SCENARIOS[0], numero_segnali_previsti=1),
+                     dict(SCENARIOS[1], numero_segnali_previsti=2)]
+        save_scenarios(self.database_path, scenarios)
+        for generation_id in create_missing_generations(self.database_path):
+            generate_and_store_signal(self.database_path, generation_id)
+        before = self.database_path.read_bytes()
+        self.assertEqual(validate_dataset(self.database_path),
+                         {"configurazioni": 2, "generazioni": 3, "segnali": 3})
+        self.assertEqual(self.database_path.read_bytes(), before)
+        with open_database(self.database_path) as connection:
+            connection.execute(
+                "UPDATE configurazione_edart SET numero_segnali_previsti = 2 "
+                "WHERE id_config_edart = 1"
+            )
+        with self.assertRaisesRegex(ValueError, "attese: 4"):
+            validate_dataset(self.database_path)
+        with open_database(self.database_path) as connection:
+            connection.execute(
+                "UPDATE configurazione_edart SET numero_segnali_previsti = 1 "
+                "WHERE id_config_edart = 2"
+            )
+        with self.assertRaisesRegex(ValueError, "Indici di generazione"):
+            validate_dataset(self.database_path)
 
 
 if __name__ == "__main__":

@@ -36,12 +36,13 @@ def validate_dataset(database_path: Path) -> dict[str, int]:
     base_directory = database_path.parent.resolve()
     data = load_dataset_validation_data(database_path)
     configurations = data["configurations"]
-    _require(len(configurations) == 10, f"Configurazioni trovate: {len(configurations)}")
-    _require(sum(row[2] for row in configurations) == 100, "Il totale previsto non e' 100.")
+    _require(bool(configurations), "Il database non contiene scenari.")
+    expected_generations = sum(row[2] for row in configurations)
     config_by_id = {row[0]: row for row in configurations}
 
     generations = data["generations"]
-    _require(len(generations) == 100, f"Generazioni trovate: {len(generations)}")
+    _require(len(generations) == expected_generations,
+             f"Generazioni trovate: {len(generations)}; attese: {expected_generations}.")
     _require(all(row[3] == "COMPLETATA" for row in generations),
              "Esistono generazioni non completate.")
     _require(all(row[7] is not None for row in generations),
@@ -115,12 +116,13 @@ def validate_dataset(database_path: Path) -> dict[str, int]:
             f"{code}: driver o picco ground truth fuori dai limiti del segnale.",
         )
 
-    for config_id, found_indices in indices.items():
-        expected = list(range(1, config_by_id[config_id][2] + 1))
-        _require(found_indices == expected,
+    for config_id, config in config_by_id.items():
+        expected = list(range(1, config[2] + 1))
+        _require(sorted(indices[config_id]) == expected,
                  f"Indici di generazione non consecutivi per config {config_id}.")
 
-    return {"configurazioni": 10, "generazioni": 100, "segnali": 100}
+    return {"configurazioni": len(configurations),
+            "generazioni": len(generations), "segnali": len(generations)}
 
 
 def parse_arguments() -> argparse.Namespace:

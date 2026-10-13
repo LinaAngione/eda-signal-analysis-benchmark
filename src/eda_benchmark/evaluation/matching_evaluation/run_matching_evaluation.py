@@ -25,7 +25,7 @@ from eda_benchmark.evaluation.matching_evaluation.LiuHaralick_event_matching imp
     tolerance_seconds_to_samples,
 )
 from eda_benchmark.evaluation.matching_evaluation.plot_matching import (
-    DEFAULT_PLOTS_DIRECTORY,
+    matching_plots_directory,
     create_matching_plots,
 )
 
@@ -96,13 +96,13 @@ def run_matching_evaluation(
 def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
-            "Applica il matching Liu-Haralick con tolleranza di 0,5 secondi "
+            "Applica il matching Liu-Haralick con la tolleranza configurata "
             "a tutte le esecuzioni tool completate."
         )
     )
     parser.add_argument("--database", type=Path, default=DEFAULT_DATABASE_PATH)
     parser.add_argument(
-        "--plots-directory", type=Path, default=DEFAULT_PLOTS_DIRECTORY,
+        "--plots-directory", type=Path,
         help="Cartella dei nuovi grafici con gli abbinamenti, divisi per segnale.",
     )
     parser.add_argument(
@@ -124,5 +124,6 @@ if __name__ == "__main__":
     )
     if not arguments.skip_plots:
         # Il matching e' gia' stato salvato e la transazione e' conclusa.
-        paths = create_matching_plots(arguments.database, arguments.plots_directory)
-        print(f"Creati {len(paths)} grafici in {arguments.plots_directory.resolve()}.")
+        plots_directory = arguments.plots_directory or matching_plots_directory(arguments.database)
+        paths = create_matching_plots(arguments.database, plots_directory, DEFAULT_EVALUATION_NAME)
+        print(f"Creati {len(paths)} grafici in {plots_directory.resolve()}.")

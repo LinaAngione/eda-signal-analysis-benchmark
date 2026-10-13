@@ -14,6 +14,9 @@ if str(SRC_DIRECTORY) not in sys.path:
 from eda_benchmark.data_management.function_db.function_db import DEFAULT_DATABASE_PATH, save_scenarios
 
 
+# Impostazioni predefinite per tutti gli scenari.
+# Per una quantita' diversa in un solo scenario, aggiungere
+# numero_segnali_previsti=20 alla sua chiamata _scenario(...).
 COMMON = {
     "numero_segnali_previsti": 10,
     "durata_s": 120.0,
@@ -59,7 +62,7 @@ def insert_scenario(database_path: Path) -> tuple[int, int]:
 
 
 def parse_arguments() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Inserisce i dieci scenari EDA.")
+    parser = argparse.ArgumentParser(description="Inserisce gli scenari EDA definiti in SCENARIOS.")
     parser.add_argument("--database", type=Path, default=DEFAULT_DATABASE_PATH)
     return parser.parse_args()
 

@@ -13,12 +13,10 @@ SRC_DIRECTORY = Path(__file__).resolve().parents[3]
 if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
 
-from eda_benchmark.data_management.benchmark.insert_matching_configuration import (  # noqa: E402
-    DEFAULT_EVALUATION_NAME,
-)
 from eda_benchmark.data_management.function_db.function_db import (  # noqa: E402
     SavedMatching,
     load_saved_matchings,
+    load_report_evaluation,
 )
 from eda_benchmark.pipelines.common_tool.common_tool import (  # noqa: E402
     DEFAULT_DATABASE_PATH,
@@ -28,8 +26,14 @@ from eda_benchmark.pipelines.common_tool.common_tool import (  # noqa: E402
 
 
 DEFAULT_PLOTS_DIRECTORY = (
-    PROJECT_ROOT / "results" / "evaluation" / "event_matching" / "plots"
+    PROJECT_ROOT / "outputs" / "matching" / "prototype" / "plots"
 )
+
+
+def matching_plots_directory(database_path: Path) -> Path:
+    """Separa i dataset e riusa la sottocartella plots del prototipo esistente."""
+    directory = PROJECT_ROOT / "outputs" / "matching" / database_path.resolve().parent.name
+    return directory / "plots" if (directory / "plots").is_dir() else directory
 
 
 def _add_matching_markers(
@@ -191,15 +195,17 @@ def save_matching_plot(
 
 def create_matching_plots(
     database_path: Path,
-    output_directory: Path = DEFAULT_PLOTS_DIRECTORY,
-    evaluation_name: str = DEFAULT_EVALUATION_NAME,
+    output_directory: Path | None = None,
+    evaluation_name: str | None = None,
     signal_id: int | None = None,
     tool_configuration_id: int | None = None,
 ) -> list[Path]:
     """Crea un PNG per valutazione, in una sottocartella per ogni segnale."""
 
     database_path = database_path.resolve()
-    output_directory = output_directory.resolve()
+    output_directory = (output_directory or matching_plots_directory(database_path)).resolve()
+    if evaluation_name is None:
+        evaluation_name = load_report_evaluation(database_path)["nome"]
     matchings = load_saved_matchings(
         database_path, evaluation_name, signal_id, tool_configuration_id,
     )
@@ -230,8 +236,8 @@ def parse_arguments() -> argparse.Namespace:
         description="Disegna EDA e fasica con le coppie gia' salvate nel database."
     )
     parser.add_argument("--database", type=Path, default=DEFAULT_DATABASE_PATH)
-    parser.add_argument("--output-directory", type=Path, default=DEFAULT_PLOTS_DIRECTORY)
-    parser.add_argument("--evaluation-name", default=DEFAULT_EVALUATION_NAME)
+    parser.add_argument("--output-directory", type=Path)
+    parser.add_argument("--evaluation-name", help="Seleziona la valutazione; senza nome deve essere unica nel database.")
     parser.add_argument("--signal-id", type=int, help="Disegna soltanto questo segnale.")
     parser.add_argument("--tool-config-id", type=int, help="Disegna soltanto questa configurazione tool.")
     return parser.parse_args()
@@ -239,8 +245,9 @@ def parse_arguments() -> argparse.Namespace:
 
 if __name__ == "__main__":
     arguments = parse_arguments()
+    output_directory = arguments.output_directory or matching_plots_directory(arguments.database)
     paths = create_matching_plots(
-        arguments.database, arguments.output_directory, arguments.evaluation_name,
+        arguments.database, output_directory, arguments.evaluation_name,
         arguments.signal_id, arguments.tool_config_id,
     )
-    print(f"Creati {len(paths)} grafici in {arguments.output_directory.resolve()}.")
+    print(f"Creati {len(paths)} grafici in {output_directory.resolve()}.")

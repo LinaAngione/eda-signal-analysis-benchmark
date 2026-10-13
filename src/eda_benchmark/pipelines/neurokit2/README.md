@@ -24,7 +24,11 @@ Dal root del progetto:
 ```
 
 Gli output vengono salvati in
-`results/tool_outputs/neurokit2/single_signal/signal_0001/`:
+`outputs/tool_outputs/prototype/neurokit2/single_signal/signal_0001/`:
+
+Con un diverso `--database`, `prototype` viene sostituito automaticamente dal
+nome della sua cartella. `--output-directory` resta disponibile per scegliere
+una destinazione esplicita.
 
 - `neurokit2_events.csv`: picchi rilevati da NeuroKit2;
 - `comparison_candidates.csv`: ground truth e rilevamenti nello stesso formato;

@@ -23,9 +23,9 @@ from eda_benchmark.pipelines.common_tool.common_tool import (  # noqa: E402
 )
 
 
-DEFAULT_OUTPUT_ROOT = (
-    PROJECT_ROOT / "results" / "tool_outputs" / "neurokit2" / "single_signal"
-)
+from eda_benchmark.utils.paths import dataset_output_directory  # noqa: E402
+
+DEFAULT_OUTPUT_ROOT = dataset_output_directory(DEFAULT_DATABASE_PATH, "outputs", "tool_outputs") / "neurokit2" / "single_signal"
 
 
 def run_neurokit2(
@@ -176,7 +176,8 @@ def main() -> None:
     arguments = parser.parse_args()
 
     output_directory = arguments.output_directory or (
-        DEFAULT_OUTPUT_ROOT / f"signal_{arguments.signal_id:04d}"
+        dataset_output_directory(arguments.database, "outputs", "tool_outputs")
+        / "neurokit2" / "single_signal" / f"signal_{arguments.signal_id:04d}"
     )
     run_single_signal(
         database_path=arguments.database,

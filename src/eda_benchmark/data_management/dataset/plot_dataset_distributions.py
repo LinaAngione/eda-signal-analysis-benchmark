@@ -32,7 +32,9 @@ from eda_benchmark.data_management.function_db.function_db import (  # noqa: E40
     load_dataset_characteristics,
 )
 
-DEFAULT_OUTPUT_DIRECTORY = PROJECT_ROOT / "results" / "figures" / "distribuzioni_ground_truth"
+from eda_benchmark.utils.paths import dataset_output_directory  # noqa: E402
+
+DEFAULT_OUTPUT_DIRECTORY = dataset_output_directory(DEFAULT_DATABASE_PATH, "results", "figures") / "distribuzioni_ground_truth"
 COUNT_COLOR = "#137F81"
 AMPLITUDE_COLOR = "#3B66A1"
 
@@ -336,8 +338,9 @@ Opzioni: `--database` e `--output-directory`.
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database", type=Path, default=DEFAULT_DATABASE_PATH)
-    parser.add_argument("--output-directory", type=Path, default=DEFAULT_OUTPUT_DIRECTORY)
+    parser.add_argument("--output-directory", type=Path)
     args = parser.parse_args()
-    result = create_distributions(args.database, args.output_directory)
-    print(f"Grafici salvati in: {args.output_directory.resolve()}")
+    output_directory = args.output_directory or dataset_output_directory(args.database, "results", "figures") / "distribuzioni_ground_truth"
+    result = create_distributions(args.database, output_directory)
+    print(f"Grafici salvati in: {output_directory.resolve()}")
     print(f"Segnali: {result['signals']}; scenari: {result['scenarios']}; SCR GT: {result['events_scr_gt']}")

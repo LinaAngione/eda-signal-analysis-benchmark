@@ -113,11 +113,12 @@ if metadata is not None:
   `signals` contiene identificativi, scenario, descrizione, durata, frequenza,
   numero di campioni, conteggio salvato nella generazione e `numero_picchi_gt`
   calcolato contando le righe degli eventi. Include i segnali senza eventi con
-  conteggio zero. `events` contiene ID, segnale, numero evento, campione del
-  picco e ampiezza teorica in microsiemens.
+  conteggio zero, seed, indice di generazione, parametri SCR/rumore/artefatti,
+  SNR misurato e stato. `events` contiene ID, segnale, numero evento, campioni
+  del driver, dell'onset e del picco, e ampiezza teorica in microsiemens.
 - **Errori:** `ValueError` se il controllo delle chiavi esterne rileva violazioni.
   Se non esistono segnali completati, restituisce due liste vuote.
-- **Uso:** statistiche descrittive e grafici del dataset, separati dalle metriche
+- **Uso:** riepilogo Excel GT, statistiche descrittive e grafici del dataset, separati dalle metriche
   di valutazione dei tool.
 
 ### `load_configurations(database_path, requested_tool_codes)`
@@ -217,12 +218,12 @@ configurations = load_configurations(
   `lambda_scr_s`, `lambda_art_s` e `snr_target_db`.
 - **Valore restituito:** `(created, existing_count)`, due interi con i conteggi
   degli scenari creati e già presenti tra quelli richiesti.
-- **Errori:** `FileNotFoundError` se il database non esiste; `ValueError` se uno
-  scenario esistente ha valori diversi; `RuntimeError` se il totale finale nel
-  database non è di 10 configurazioni e 100 segnali previsti.
-- **Effetti:** una transazione per tutti gli scenari. La funzione mantiene i
-  vincoli del dataset concordato; lo script `dataset.insert_scenario`
-  prepara i dieci scenari da passarle.
+- **Errori:** `FileNotFoundError` se il database non esiste; `ValueError` se la
+  lista è vuota o uno scenario esistente ha valori diversi; `sqlite3.IntegrityError`
+  per violazioni dei vincoli dello schema, inclusi conteggi non positivi.
+- **Effetti:** una transazione per tutti gli scenari. Il numero di scenari e il
+  totale dei segnali sono variabili; lo script `dataset.insert_scenario`
+  prepara gli scenari definiti in `SCENARIOS`. I valori già salvati restano immutabili.
 
 ### `save_tool_configurations(database_path, configurations)`
 
@@ -335,6 +336,20 @@ configurations = load_configurations(
   campione rispetto alla lunghezza del segnale né la corrispondenza tempo/campione.
 
 ## Lettura e aggiornamento delle valutazioni
+
+### `load_evaluation_views(database_path)`
+
+Legge `vista_confronto_eventi` e `vista_metriche_valutazione` nello stesso
+snapshot, senza ricalcolare metriche. Restituisce un dizionario
+`nome_vista -> (nomi_colonne, righe)`, con righe come tuple e tutti i valori
+originali, compresi `None` e zero. Include tutte le valutazioni del database.
+
+### `load_report_evaluation(database_path, evaluation_name=None)`
+
+Seleziona una configurazione con valutazioni salvate. Restituisce una
+`DatabaseRow` con `id_config_valutazione`, `nome`, `tolleranza_picco_s`.
+Senza nome serve esattamente una configurazione; nessuna o piu' di una
+generano `ValueError`. Con nome seleziona soltanto quella configurazione.
 
 ### `load_evaluations(database_path)`
 
@@ -500,7 +515,7 @@ records = [dict(row) for row in evaluations]
   - `events`: righe `(id_segnale, driver_sample, peak_sample_gt)`, ordinate
     per segnale e numero evento.
 - **Effetti:** sola lettura. Non apre i file NPZ/PNG e non verifica da sola
-  che il dataset contenga 100 segnali validi: questi controlli sono nel validatore.
+  che il dataset contenga tutti i segnali previsti: questi controlli sono nel validatore.
 
 ### `load_tool_validation_data(database_path)`
 
@@ -596,7 +611,7 @@ from eda_benchmark.data_management.function_db.function_db import (
     fail_execution,
 )
 
-output_path = Path("results/tool_outputs/esempio/result.json")
+output_path = Path("outputs/tool_outputs/prototype/esempio/result.json")
 execution_id, should_run = begin_execution(
     database_path, signal_id, configuration_id, output_path,
 )

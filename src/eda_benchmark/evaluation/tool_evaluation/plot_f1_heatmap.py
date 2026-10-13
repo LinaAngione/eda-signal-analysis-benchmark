@@ -34,13 +34,16 @@ from eda_benchmark.data_management.function_db.function_db import (  # noqa: E40
     PROJECT_ROOT,
     DatabaseRow,
     load_performance_metrics,
+    load_report_evaluation,
 )
 from eda_benchmark.data_management.benchmark.insert_matching_configuration import (  # noqa: E402
     DEFAULT_EVALUATION_NAME,
 )
 
 
-DEFAULT_OUTPUT_DIRECTORY = PROJECT_ROOT / "results" / "figures" / "f1_heatmap"
+from eda_benchmark.utils.paths import dataset_output_directory  # noqa: E402
+
+DEFAULT_OUTPUT_DIRECTORY = dataset_output_directory(DEFAULT_DATABASE_PATH, "results", "figures") / "f1_heatmap"
 
 
 @dataclass(frozen=True)
@@ -368,19 +371,21 @@ def parse_arguments() -> argparse.Namespace:
     )
     parser.add_argument("--database", type=Path, default=DEFAULT_DATABASE_PATH)
     parser.add_argument(
-        "--output-directory", type=Path, default=DEFAULT_OUTPUT_DIRECTORY
+        "--output-directory", type=Path
     )
-    parser.add_argument("--evaluation-name", default=DEFAULT_EVALUATION_NAME)
+    parser.add_argument("--evaluation-name")
     return parser.parse_args()
 
 
 if __name__ == "__main__":
     arguments = parse_arguments()
+    output_directory = arguments.output_directory or dataset_output_directory(arguments.database, "results", "figures") / "f1_heatmap"
+    evaluation_name = arguments.evaluation_name or load_report_evaluation(arguments.database)["nome"]
     f1_heatmap_path, ppv_heatmap_path, f1_summary_path, ppv_summary_path = (
         create_performance_heatmaps(
             arguments.database,
-            arguments.output_directory,
-            arguments.evaluation_name,
+            output_directory,
+            evaluation_name,
         )
     )
     print(f"Heatmap F1 creata: {f1_heatmap_path}")

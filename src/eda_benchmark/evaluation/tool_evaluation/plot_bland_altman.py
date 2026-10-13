@@ -31,12 +31,15 @@ from eda_benchmark.data_management.function_db.function_db import (  # noqa: E40
     load_event_counts,
     load_matched_event_pairs,
     DatabaseRow,
+    load_report_evaluation,
 )
 from eda_benchmark.data_management.benchmark.insert_matching_configuration import (  # noqa: E402
     DEFAULT_EVALUATION_NAME,
 )
 
-DEFAULT_OUTPUT_DIRECTORY = PROJECT_ROOT / "results" / "figures" / "bland_altman"
+from eda_benchmark.utils.paths import dataset_output_directory  # noqa: E402
+
+DEFAULT_OUTPUT_DIRECTORY = dataset_output_directory(DEFAULT_DATABASE_PATH, "results", "figures") / "bland_altman"
 
 
 def create_bland_altman_plots(
@@ -347,9 +350,9 @@ def parse_arguments() -> argparse.Namespace:
     )
     parser.add_argument("--database", type=Path, default=DEFAULT_DATABASE_PATH)
     parser.add_argument(
-        "--output-directory", type=Path, default=DEFAULT_OUTPUT_DIRECTORY
+        "--output-directory", type=Path
     )
-    parser.add_argument("--evaluation-name", default=DEFAULT_EVALUATION_NAME)
+    parser.add_argument("--evaluation-name")
     parser.add_argument(
         "--measure",
         choices=("counts", "times", "amplitudes", "both", "all"),
@@ -362,14 +365,16 @@ def parse_arguments() -> argparse.Namespace:
 
 if __name__ == "__main__":
     arguments = parse_arguments()
+    output_directory = arguments.output_directory or dataset_output_directory(arguments.database, "results", "figures") / "bland_altman"
+    evaluation_name = arguments.evaluation_name or load_report_evaluation(arguments.database)["nome"]
     paths = []
     if arguments.measure in {"counts", "both", "all"}:
         for by_scenario in (False, True):
             paths.extend(
                 create_bland_altman_plots(
                     arguments.database,
-                    arguments.output_directory,
-                    arguments.evaluation_name,
+                    output_directory,
+                    evaluation_name,
                     by_scenario=by_scenario,
                 )
             )
@@ -377,16 +382,16 @@ if __name__ == "__main__":
         paths.extend(
             create_time_bland_altman_plots(
                 arguments.database,
-                arguments.output_directory,
-                arguments.evaluation_name,
+                output_directory,
+                evaluation_name,
             )
         )
     if arguments.measure in {"amplitudes", "all"}:
         paths.extend(
             create_amplitude_bland_altman_plots(
                 arguments.database,
-                arguments.output_directory,
-                arguments.evaluation_name,
+                output_directory,
+                evaluation_name,
             )
         )
     for path in paths:

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import csv
 import contextlib
 import io
 import os
@@ -16,6 +15,7 @@ from unittest.mock import patch
 
 import numpy as np
 from PIL import Image
+from openpyxl import load_workbook
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -27,6 +27,7 @@ from eda_benchmark.data_management.benchmark.init_tool_database import (  # noqa
 )
 from eda_benchmark.data_management.benchmark.insert_matching_configuration import (  # noqa: E402
     DEFAULT_EVALUATION_NAME,
+    DEFAULT_PEAK_TOLERANCE_SECONDS,
 )
 from eda_benchmark.data_management.dataset.init_database import (  # noqa: E402
     initialize_database,
@@ -34,9 +35,11 @@ from eda_benchmark.data_management.dataset.init_database import (  # noqa: E402
 from eda_benchmark.evaluation.matching_evaluation.LiuHaralick_event_matching import (  # noqa: E402
     LIU_HARALICK_STRATEGY,
 )
-from eda_benchmark.evaluation.tool_evaluation.export_evaluations_csv import (  # noqa: E402
-    EXPORT_COLUMNS,
-    export_evaluations_csv,
+from eda_benchmark.evaluation.tool_evaluation.export_evaluations_excel import (  # noqa: E402
+    export_evaluations_excel,
+)
+from eda_benchmark.evaluation.tool_evaluation.generate_excel_reports import (  # noqa: E402
+    REPORT_FILES, generate_excel_reports,
 )
 from eda_benchmark.evaluation.matching_evaluation.run_matching_evaluation import (  # noqa: E402
     apply_evaluation_configuration,
@@ -46,11 +49,14 @@ from eda_benchmark.evaluation.matching_evaluation.LiuHaralick_event_matching imp
 from eda_benchmark.evaluation.matching_evaluation.plot_matching import (  # noqa: E402
     create_matching_plots,
     load_saved_matchings,
+    matching_plots_directory,
 )
 from eda_benchmark.evaluation.tool_evaluation import plot_bland_altman  # noqa: E402
 from eda_benchmark.data_management.function_db.function_db import (  # noqa: E402
     load_mean_matched_amplitudes,
     load_matched_event_pairs,
+    load_evaluation_views,
+    load_report_evaluation,
 )
 
 
@@ -190,7 +196,7 @@ class DatabaseEvaluationTest(unittest.TestCase):
             ).fetchone()
 
         self.assertEqual(configuration[0], DEFAULT_EVALUATION_NAME)
-        self.assertEqual(configuration[1], 0.5)
+        self.assertEqual(configuration[1], DEFAULT_PEAK_TOLERANCE_SECONDS)
         self.assertEqual(configuration[2], LIU_HARALICK_STRATEGY)
         self.assertEqual(counts, (1, 1, 2))
         self.assertEqual(metrics[:3], (2, 1, 0))
@@ -306,6 +312,24 @@ class DatabaseEvaluationTest(unittest.TestCase):
         )
         self.assertEqual(len(paths), 1)
         self.assertTrue(paths[0].is_file())
+
+    def test_matching_plot_defaults_follow_dataset_and_saved_evaluation(self) -> None:
+        run_matching_evaluation(self.database_path)
+        self._write_signal_npz_for_plot()
+        with contextlib.closing(self.connect()) as connection, connection:
+            connection.execute("UPDATE configurazione_valutazione SET nome='PROVA_0_5S', tolleranza_picco_s=0.5")
+        original = self.database_path.read_bytes()
+        module = "eda_benchmark.evaluation.matching_evaluation.plot_matching"
+        root = self.database_path.parent / "workspace"
+        with patch(f"{module}.PROJECT_ROOT", root):
+            paths = create_matching_plots(self.database_path)
+            expected = root / "outputs/matching" / self.database_path.parent.name
+            self.assertEqual(paths[0].parent, expected / "signal_0001")
+            legacy = root / "outputs/matching/prototype/plots"
+            legacy.mkdir(parents=True)
+            self.assertEqual(matching_plots_directory(root / "data/generated/prototype/db.sqlite3"), legacy)
+            self.assertEqual(matching_plots_directory(root / "data/generated/prova_0_7s/db.sqlite3"), root / "outputs/matching/prova_0_7s")
+        self.assertEqual(self.database_path.read_bytes(), original)
 
     def test_matching_plot_filters_do_not_include_other_evaluations(self) -> None:
         run_matching_evaluation(self.database_path)
@@ -529,35 +553,118 @@ class DatabaseEvaluationTest(unittest.TestCase):
         for measure,counts,times,amps in [("counts",3,0,0),("times",0,2,0),("amplitudes",0,0,2),("all",3,2,2)]:
             with self.subTest(measure=measure):
                 output=self.database_path.parent/measure
-                with patch.object(sys,"argv",[str(script),"--database",str(self.database_path),"--output-directory",str(output),"--measure",measure]),contextlib.redirect_stdout(io.StringIO()):
+                argv=[str(script),"--database",str(self.database_path),"--measure",measure]
+                if measure == "all":
+                    output=self.database_path.parent/"workspace/results/figures"/self.database_path.parent.name/"bland_altman"
+                else:
+                    argv += ["--output-directory",str(output)]
+                with patch("eda_benchmark.utils.paths.PROJECT_ROOT", self.database_path.parent/"workspace"), patch.object(sys,"argv",argv),contextlib.redirect_stdout(io.StringIO()):
                     runpy.run_path(str(script),run_name="__main__")
                 self.assertEqual(len(list(output.glob("bland_altman_conteggio_*.png"))),counts)
                 self.assertEqual(len(list(output.glob("bland_altman_tempi_*_scenario_*.png"))),times)
                 self.assertEqual(len(list(output.glob("bland_altman_ampiezze_*_scenario_*.png"))),amps)
                 self.assertEqual(len(list(output.glob("*.png"))),counts+times+amps)
 
-    def test_exports_current_csv_columns_with_signal_id_second(self) -> None:
+    def test_heatmap_cli_uses_dataset_directory_and_saved_evaluation(self) -> None:
+        self._add_second_signal_in_each_scenario()
         run_matching_evaluation(self.database_path)
-        output_path = Path(self.temporary_directory.name) / "valutazioni.csv"
+        with contextlib.closing(self.connect()) as connection, connection:
+            connection.execute("UPDATE configurazione_valutazione SET nome='PROVA_0_5S'")
+        script=SRC_DIRECTORY/"eda_benchmark/evaluation/tool_evaluation/plot_f1_heatmap.py"
+        root=self.database_path.parent/"workspace"
+        original=self.database_path.read_bytes()
+        with patch("eda_benchmark.utils.paths.PROJECT_ROOT", root), patch.object(sys,"argv",[str(script),"--database",str(self.database_path)]),contextlib.redirect_stdout(io.StringIO()):
+            runpy.run_path(str(script),run_name="__main__")
+        output=root/"results/figures"/self.database_path.parent.name/"f1_heatmap"
+        self.assertEqual(len(list(output.glob("*.png"))),2)
+        self.assertEqual(len(list(output.glob("*.csv"))),2)
+        self.assertEqual(self.database_path.read_bytes(),original)
 
-        summary = export_evaluations_csv(self.database_path, output_path)
+    def test_exports_exactly_two_views_with_original_values_and_types(self) -> None:
+        self._insert_second_signal_for_bland_altman()
+        run_matching_evaluation(self.database_path)
+        output_path = self.database_path.parent / "viste.xlsx"
+        with contextlib.closing(self.connect()) as connection, connection:
+            connection.execute("DELETE FROM abbinamento_evento WHERE id_valutazione=(SELECT MAX(id_valutazione) FROM valutazione_esecuzione)")
+        summary = export_evaluations_excel(self.database_path, output_path)
+        workbook = load_workbook(output_path)
+        try:
+            views = load_evaluation_views(self.database_path)
+            self.assertEqual(workbook.sheetnames, list(views))
+            for name, (columns, rows) in views.items():
+                exported = list(workbook[name].values)
+                self.assertEqual(exported[0], columns)
+                self.assertEqual(len(exported) - 1, len(rows))
+                for actual, expected in zip(exported[1:], rows):
+                    for value, original in zip(actual, expected):
+                        if isinstance(original, float):
+                            self.assertAlmostEqual(value, original)
+                        else:
+                            self.assertEqual(value, original)
+                self.assertIn("RMSE", workbook[name]["A1"].comment.text)
+            self.assertEqual(summary, {name: len(rows) for name, (_, rows) in views.items()})
+        finally:
+            workbook.close()
 
-        with output_path.open(encoding="utf-8-sig", newline="") as handle:
-            exported_rows = list(csv.reader(handle))
+    def test_reports_use_saved_evaluation_and_protect_existing_files(self) -> None:
+        self._add_second_signal_in_each_scenario()
+        run_matching_evaluation(self.database_path)
+        with contextlib.closing(self.connect()) as connection, connection:
+            connection.execute("UPDATE configurazione_valutazione SET nome='PROVA_0_5S'")
+        original = self.database_path.read_bytes()
+        output = self.database_path.parent / "report"
+        figures_root = self.database_path.parent / "workspace"
+        with patch("eda_benchmark.utils.paths.PROJECT_ROOT", figures_root), contextlib.redirect_stdout(io.StringIO()):
+            paths = generate_excel_reports(self.database_path, output)
+        self.assertEqual([p.name for p in paths], list(REPORT_FILES))
+        figures = figures_root / "results/figures" / self.database_path.parent.name
+        self.assertEqual(len(list(figures.rglob("*.png"))), 9)
+        self.assertFalse((output / "grafici").exists())
+        self.assertEqual(self.database_path.read_bytes(), original)
+        expected_images = {"Heatmap_EDA.xlsx": 2, "Tabelle_Bland_Altman.xlsx": 3,
+                           "Bland_Altman_Tempi.xlsx": 2, "Bland_Altman_Ampiezze.xlsx": 2}
+        for path in paths:
+            workbook = load_workbook(path)
+            try:
+                if path.name == "Viste_database.xlsx":
+                    self.assertEqual(len(workbook.worksheets), 2)
+                else:
+                    self.assertIn("Legenda formule", workbook.sheetnames)
+                    self.assertIn("PROVA_0_5S", workbook["Legenda formule"]["B3"].value)
+                self.assertEqual(sum(len(s._images) for s in workbook), expected_images.get(path.name, 0))
+                if path.name == "Riepilogo_confronto_tool.xlsx":
+                    data = list(workbook["Riepilogo"].values)
+                    # F1 medio = media dei quattro F1 per segnale, come nella heatmap.
+                    self.assertAlmostEqual(data[1][6], 0.9)
+                    self.assertEqual(data[1][5], 4)
+            finally:
+                workbook.close()
+        before = {p: p.read_bytes() for p in paths}
+        with self.assertRaises(FileExistsError):
+            generate_excel_reports(self.database_path, output)
+        self.assertEqual({p: p.read_bytes() for p in paths}, before)
 
-        self.assertEqual(tuple(exported_rows[0]), EXPORT_COLUMNS)
-        self.assertEqual(EXPORT_COLUMNS[1], "id_segnale")
-        self.assertEqual(exported_rows[1][1], "1")
-        self.assertEqual(summary.rows, 1)
-        self.assertEqual(summary.columns, 25)
-        self.assertEqual(summary.tool_counts, (("NeuroKit2", 1),))
+    def test_report_selection_requires_name_when_multiple_evaluations_exist(self) -> None:
+        run_matching_evaluation(self.database_path)
+        with contextlib.closing(self.connect()) as connection, connection:
+            connection.execute("""
+                INSERT INTO configurazione_valutazione (nome, strategia_matching, tolleranza_picco_s)
+                SELECT 'ALTRA', strategia_matching, 0.5 FROM configurazione_valutazione
+                """)
+            connection.execute("""
+                INSERT INTO valutazione_esecuzione (id_esecuzione_tool, id_config_valutazione, data_valutazione)
+                SELECT id_esecuzione_tool, 2, data_valutazione FROM valutazione_esecuzione
+                """)
+        with self.assertRaisesRegex(ValueError, "--evaluation-name"):
+            load_report_evaluation(self.database_path)
+        self.assertEqual(load_report_evaluation(self.database_path, "ALTRA")["nome"], "ALTRA")
 
     def test_export_rejects_database_as_output_without_changing_it(self) -> None:
         run_matching_evaluation(self.database_path)
         original_bytes = self.database_path.read_bytes()
 
         with self.assertRaisesRegex(ValueError, "diverso dal database"):
-            export_evaluations_csv(self.database_path, self.database_path)
+            export_evaluations_excel(self.database_path, self.database_path)
 
         self.assertEqual(self.database_path.read_bytes(), original_bytes)
         with contextlib.closing(self.connect()) as connection:
@@ -567,7 +674,7 @@ class DatabaseEvaluationTest(unittest.TestCase):
 
     def test_export_rejects_hard_link_to_database(self) -> None:
         run_matching_evaluation(self.database_path)
-        alias_path = Path(self.temporary_directory.name) / "alias.csv"
+        alias_path = Path(self.temporary_directory.name) / "alias.xlsx"
         try:
             os.link(self.database_path, alias_path)
         except OSError as error:
@@ -575,7 +682,7 @@ class DatabaseEvaluationTest(unittest.TestCase):
         original_bytes = self.database_path.read_bytes()
 
         with self.assertRaisesRegex(ValueError, "diverso dal database"):
-            export_evaluations_csv(self.database_path, alias_path)
+            export_evaluations_excel(self.database_path, alias_path)
 
         self.assertEqual(self.database_path.read_bytes(), original_bytes)
 

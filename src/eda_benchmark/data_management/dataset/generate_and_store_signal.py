@@ -11,6 +11,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
 
 MATPLOTLIB_CONFIG_DIRECTORY = Path(tempfile.gettempdir()) / "smallDB_matplotlib"
 MATPLOTLIB_CONFIG_DIRECTORY.mkdir(parents=True, exist_ok=True)
@@ -33,6 +36,7 @@ from eda_benchmark.data_management.dataset.edart_extended import (
 from eda_benchmark.data_management.function_db.function_db import (
     DEFAULT_DATABASE_PATH,
     create_missing_generations,
+    load_dataset_characteristics,
     mark_generation_failed,
     pending_generation_ids,
     read_generation_parameters,
@@ -242,6 +246,85 @@ def generate_and_store_signal(database_path: Path, generation_id: int) -> Stored
         raise
 
 
+def save_ground_truth_excel(database_path: Path) -> Path:
+    """Esporta tutto il GT completato; sostituisce l'Excel solo dopo il salvataggio."""
+    signals, events = load_dataset_characteristics(database_path)
+    by_signal = {s["id_segnale"]: dict(s) for s in signals}
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Eventi SCR GT"
+    columns = ("id_evento_gt id_segnale codice_scenario numero_evento driver_sample "
+               "onset_sample_gt peak_sample_gt amplitude_gt_us frequenza_campionamento_hz").split()
+    sheet.append(columns + ["driver_time_s", "onset_time_gt_s", "peak_time_gt_s"])
+    for event in events:
+        row = by_signal[event["id_segnale"]] | dict(event)
+        fs = row["frequenza_campionamento_hz"]
+        sheet.append([row[key] for key in columns] + [row[key] / fs for key in
+                     ("driver_sample", "onset_sample_gt", "peak_sample_gt")])
+    sheet = workbook.create_sheet("Segnali")
+    columns = ("id_segnale id_generazione id_config_edart codice_scenario descrizione "
+               "indice_generazione seed frequenza_campionamento_hz durata_s numero_campioni "
+               "numero_scr_effettivo numero_picchi_gt numero_artefatti_effettivo lambda_scr_s "
+               "lambda_art_s snr_target_db snr_effettivo_db stato").split()
+    sheet.append(columns)
+    for signal in signals:
+        sheet.append([signal[key] for key in columns])
+    sheet = workbook.create_sheet("Legenda formule")
+    for row in [
+        ("Campo", "Significato / formula / unità"),
+        ("Fonte", f"{database_path.name}: evento_scr_gt, segnale_eda, generazione e configurazione_edart."),
+        ("Popolazione", f"{len(events)} eventi SCR GT e {len(signals)} segnali con generazione COMPLETATA. Una riga per evento, nessuna aggregazione."),
+        ("Identificativi", "id_evento_gt identifica la SCR; id_segnale il segnale; id_generazione la generazione; id_config_edart lo scenario."),
+        ("codice_scenario / descrizione", "Codice e descrizione dello scenario EDArt."),
+        ("numero_evento", "Numero progressivo della SCR nel segnale, a partire da 1."),
+        ("driver_sample", "Campione dell'impulso SMNA che genera la SCR. Gli indici dei campioni partono da 0."),
+        ("onset_sample_gt", "Inizio teorico della risposta; coincide con driver_sample per convenzione del modello EDArt."),
+        ("peak_sample_gt", "Campione del massimo teorico della singola risposta. SCR vicine possono sovrapporsi nel segnale osservato."),
+        ("amplitude_gt_us", "Ampiezza teorica della singola SCR in microsiemens (µS)."),
+        ("Tempi in secondi", "driver_time_s = driver_sample / fs; onset_time_gt_s = onset_sample_gt / fs; peak_time_gt_s = peak_sample_gt / fs. fs è frequenza_campionamento_hz, in Hz."),
+        ("Conversioni", "I tempi sono valori numerici calcolati all'esportazione, con frequenza positiva. Nessuna formula Excel o caso non definito."),
+        ("numero_picchi_gt / numero_scr_effettivo", "Numero di eventi contato nella tabella GT / numero registrato nella generazione. I segnali senza SCR hanno conteggio 0."),
+        ("seed / indice_generazione", "Seed per riprodurre il segnale / indice della generazione nello scenario."),
+        ("durata_s / numero_campioni", "Durata del segnale in secondi / numero di campioni."),
+        ("lambda_scr_s / lambda_art_s", "Intervallo medio fra impulsi SCR / artefatti, in secondi. lambda_art_s vuoto indica artefatti disabilitati."),
+        ("numero_artefatti_effettivo", "Numero effettivo di artefatti nella generazione."),
+        ("snr_target_db / snr_effettivo_db", "SNR impostato / misurato, in decibel. Cella vuota quando il rumore è assente."),
+        ("Precisione", "I valori originali sono conservati; il formato visualizzato non arrotonda i dati memorizzati."),
+    ]:
+        sheet.append(row)
+    for sheet in workbook:
+        sheet.sheet_view.showGridLines = False
+        sheet.freeze_panes = "C2" if sheet.title != "Legenda formule" else "A2"
+        sheet.auto_filter.ref = sheet.dimensions
+        for column in sheet.columns:
+            header = column[0].value
+            sheet.column_dimensions[get_column_letter(column[0].column)].width = min(
+                max(len(str(cell.value)) if cell.value is not None else 0 for cell in column) + 3, 50)
+            for cell in column:
+                cell.font = Font(name="Arial", size=10)
+                cell.alignment = Alignment(vertical="center", wrap_text=True)
+                if isinstance(cell.value, float):
+                    cell.number_format = "0.00000000" if header == "amplitude_gt_us" else "0.00000"
+            column[0].font = Font(name="Arial", size=10, bold=True, color="FFFFFF")
+            column[0].fill = PatternFill("solid", fgColor="23436B")
+        sheet.row_dimensions[1].height = 40
+    legend = workbook["Legenda formule"]
+    legend.column_dimensions["B"].width = 105
+    for index in range(2, legend.max_row + 1):
+        legend.row_dimensions[index].height = 35
+    output = database_path.parent / "Ground_Truth_SCR.xlsx"
+    if output.resolve() == database_path.resolve():
+        raise ValueError("L'Excel di output non può coincidere con il database.")
+    with tempfile.NamedTemporaryFile(dir=output.parent, suffix=".xlsx", delete=False) as stream:
+        temporary = Path(stream.name)
+    try:
+        workbook.save(temporary)
+        temporary.replace(output)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return output
+
+
 def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Genera i segnali EDA mancanti.")
     parser.add_argument("--database", type=Path, default=DEFAULT_DATABASE_PATH)
@@ -271,6 +354,8 @@ def main() -> None:
             f"{stored.scr_events} SCR, {stored.artifacts} artefatti."
         )
     print(f"Generazioni completate in questa esecuzione: {completed}.")
+    output = save_ground_truth_excel(database_path)
+    print(f"Ground truth esportata: {output}")
 
 
 if __name__ == "__main__":

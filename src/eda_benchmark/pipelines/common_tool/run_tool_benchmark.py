@@ -51,7 +51,9 @@ from eda_benchmark.pipelines.neurokit2.run_single_signal import (  # noqa: E402
 )
 
 
-DEFAULT_OUTPUT_ROOT = PROJECT_ROOT / "results" / "tool_outputs"
+from eda_benchmark.utils.paths import dataset_output_directory  # noqa: E402
+
+DEFAULT_OUTPUT_ROOT = dataset_output_directory(DEFAULT_DATABASE_PATH, "outputs", "tool_outputs")
 SUPPORTED_TOOL_CODES = ("LEDALAB", "NEUROKIT2")
 
 
@@ -248,7 +250,7 @@ def parse_arguments() -> argparse.Namespace:
         "--ledalab-algorithm", choices=("TTP", "CDA"),
         help="Limita Ledalab a TTP o CDA; senza opzione esegue entrambe.",
     )
-    parser.add_argument("--output-root", type=Path, default=DEFAULT_OUTPUT_ROOT)
+    parser.add_argument("--output-root", type=Path)
     parser.add_argument(
         "--ledalab-directory",
         type=Path,
@@ -276,7 +278,7 @@ def main() -> None:
     failed_count = run_benchmark(
         database_path=arguments.database,
         tool_codes=tool_codes,
-        output_root=arguments.output_root,
+        output_root=arguments.output_root or dataset_output_directory(arguments.database, "outputs", "tool_outputs"),
         ledalab_directory=arguments.ledalab_directory,
         matlab_executable=arguments.matlab,
         signal_id=arguments.signal_id,

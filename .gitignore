@@ -34,6 +34,7 @@ data/generated/**
 data/processed/**
 results/**
 !results/README.md
+outputs/tool_outputs/prototype/**
 
 # Third-party tools downloaded locally
 external/*

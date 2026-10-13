@@ -19,8 +19,9 @@ extraction.
   matching (`LiuHaralick_event_matching.py`, `event_matching_common.py`),
   applicazione al database (`run_matching_evaluation.py`) e grafici degli
   abbinamenti (`plot_matching.py`).
-- `src/eda_benchmark/evaluation/tool_evaluation/`: esportazione CSV
-  (`export_evaluations_csv.py`), heatmap (`plot_f1_heatmap.py`) e diagrammi
+- `src/eda_benchmark/evaluation/tool_evaluation/`: esportazione delle viste in Excel
+  (`export_evaluations_excel.py`), report Excel (`generate_excel_reports.py`),
+  heatmap (`plot_f1_heatmap.py`) e diagrammi
   Bland-Altman (`plot_bland_altman.py`) dei risultati del confronto tra tool.
 - `src/eda_benchmark/pipelines/common_tool/`: caricamento dei segnali e salvataggio
   degli output condivisi (`common_tool.py`), insieme all'avvio del benchmark
@@ -32,6 +33,10 @@ extraction.
   Parametri, risultati ed esempi sono nella
   [documentazione dell'API Python](src/eda_benchmark/data_management/function_db/API.md).
 - `data/`: input, synthetic and processed data.
+- `outputs/tool_outputs/prototype/`: output delle analisi dei tool sul dataset originale,
+  con risultati JSON/CSV, prove singole e log di esecuzione. E' la destinazione
+  predefinita delle pipeline; `--output-root` permette di usare una cartella
+  diversa, come `outputs/tool_outputs/prova_0_7s/` per la prova separata a 0,7 s.
 - `results/`: generated tables, figures and reports.
 - `tests/`: automated tests.
 - `external/`: optional third-party tools not installed as dependencies.
@@ -63,9 +68,11 @@ rimangono gestiti dagli script del dataset e delle pipeline.
 
 ## Current benchmark scope
 
-Per preparare un nuovo dataset, eseguire dalla cartella del progetto:
+Per preparare un nuovo dataset, installare le dipendenze ed eseguire dalla
+cartella del progetto:
 
 ```powershell
+python -m pip install -r requirements-dataset.txt
 python src/eda_benchmark/data_management/dataset/init_database.py
 python src/eda_benchmark/data_management/dataset/insert_scenario.py
 python src/eda_benchmark/data_management/dataset/generate_and_store_signal.py
@@ -75,6 +82,49 @@ python src/eda_benchmark/data_management/dataset/validate_dataset.py
 Il database operativo conserva il percorso
 `data/generated/prototype/eda_dataset.sqlite3`; la riorganizzazione riguarda
 le cartelle del codice.
+
+Alla fine, `generate_and_store_signal.py` crea o aggiorna `Ground_Truth_SCR.xlsx`
+nella cartella del database, accanto a `signals/` e `plots/`. Contiene tutti gli
+eventi SCR delle generazioni completate (onset, picco e ampiezza, con tempi in
+campioni e secondi), i metadati dei segnali e la legenda delle conversioni.
+Il riepilogo include anche i segnali senza SCR e viene aggiornato anche quando
+non ci sono nuove generazioni o viene usato `--generation-id`.
+I tempi in secondi sono valori calcolati all'esportazione. Il file precedente
+viene sostituito solo dopo un salvataggio riuscito; se è aperto in Excel,
+chiuderlo prima di rilanciare lo script.
+
+### Modificare le quantita' del dataset
+
+In `src/eda_benchmark/data_management/dataset/insert_scenario.py`,
+`COMMON["numero_segnali_previsti"]` imposta la quantita' predefinita per scenario.
+Per esempio, `20` con i dieci scenari iniziali produce 200 segnali. Per una
+quantita' diversa in uno scenario, aggiungere `numero_segnali_previsti=15`
+alla sua chiamata `_scenario(...)`. Gli scenari possono essere aggiunti o
+rimossi dalla lista `SCENARIOS`, usando codici univoci e conteggi positivi.
+Il generatore e il validatore ricavano automaticamente il totale previsto
+dalle configurazioni salvate; non ci sono limiti fissi di 10 scenari o 100 segnali.
+
+Le impostazioni gia' salvate non vengono aggiornate da `insert_scenario.py`.
+Per applicare modifiche, scegliere un database in una nuova cartella e passare
+lo stesso percorso a tutti gli script. Esempio, dalla cartella del progetto:
+
+```powershell
+$nuovoDb = "data/generated/prova2/eda_dataset.sqlite3"
+python src/eda_benchmark/data_management/dataset/init_database.py --database $nuovoDb
+python src/eda_benchmark/data_management/dataset/insert_scenario.py --database $nuovoDb
+python src/eda_benchmark/data_management/dataset/generate_and_store_signal.py --database $nuovoDb
+python src/eda_benchmark/data_management/dataset/validate_dataset.py --database $nuovoDb
+```
+
+Il dataset precedente rimane nella sua cartella. Per tool e analisi indicare
+lo stesso `--database`: le cartelle predefinite seguono automaticamente il
+nome della cartella del database. I tool salvano in
+`outputs/tool_outputs/<dataset>/`, il matching in `outputs/matching/<dataset>/`,
+i report in `outputs/reports/<dataset>/` e i grafici autonomi in
+`results/figures/<dataset>/`. Un percorso esplicito con `--output-root`,
+`--output-directory` o `--output` resta rispettato. Il validatore mantiene
+i controlli della prima sperimentazione sui vettori di 3840 campioni; le
+configurazioni dei tool rimangono a 32 Hz.
 
 The current comparison is limited to Ledalab and NeuroKit2. Tool results are
 stored event by event using only SCR peak position and amplitude; onset is kept
@@ -140,27 +190,51 @@ The reference is G. Liu and R. M. Haralick, *Optimal matching problem in
 detection and recognition performance evaluation*, Pattern Recognition 35(10),
 2125-2139, 2002, DOI: https://doi.org/10.1016/S0031-3203(01)00204-7.
 
-The 0.5-second evaluation configuration can be registered and applied to all
+The current 0.7-second evaluation configuration can be registered and applied to all
 completed tool executions with:
 
 ```powershell
 python src/eda_benchmark/evaluation/matching_evaluation/run_matching_evaluation.py
 ```
 
-The per-signal evaluation metrics can then be exported to CSV with:
+Le due viste del database possono essere esportate in un unico Excel con:
 
 ```powershell
-python src/eda_benchmark/evaluation/tool_evaluation/export_evaluations_csv.py
+python src/eda_benchmark/evaluation/tool_evaluation/export_evaluations_excel.py
 ```
 
-The exporter also accepts `--database` and `--output` to select different
-input and output paths. It rejects an output path that identifies the SQLite
-database itself.
+L'esportatore sostituisce il precedente CSV. `Viste_database.xlsx` contiene
+esattamente due schede, `vista_confronto_eventi` e `vista_metriche_valutazione`,
+con tutte le colonne e tutte le valutazioni presenti nel database. Le formule
+e le unita' sono documentate nella nota della prima intestazione di ogni scheda.
+Accetta `--database` e `--output`; protegge il file SQLite e richiede
+`--overwrite` per sostituire un Excel gia' presente.
 
-L'esportazione corrente, aggiornata il 5 ottobre 2026, contiene 300 righe:
-100 per NeuroKit2 (`id_config_tool=1`), 100 per Ledalab TTP (`2`) e 100 per
-Ledalab CDA (`3`). Il campo `nome_tool` vale Ledalab per entrambe le sue
-configurazioni; per distinguerle si usa `id_config_tool`.
+Per generare automaticamente tutti i report della prova a 0,7 s, dal terminale
+PowerShell nella cartella del progetto:
+
+```powershell
+python src/eda_benchmark/evaluation/tool_evaluation/generate_excel_reports.py --database data/generated/prova_0_7s/eda_dataset.sqlite3
+```
+
+Lo script crea sette file in `outputs/reports/prova_0_7s/`: `Heatmap_EDA.xlsx`,
+`Tabelle_Bland_Altman.xlsx`, `Bland_Altman_Tempi.xlsx`,
+`Bland_Altman_Ampiezze.xlsx`, `Tabelle_picchi_ampiezze.xlsx`,
+`Riepilogo_confronto_tool.xlsx` e `Viste_database.xlsx`. I PNG e i CSV delle
+heatmap vengono salvati in `results/figures/<dataset>/f1_heatmap/`; i PNG
+Bland-Altman in `results/figures/<dataset>/bland_altman/`, come negli script
+autonomi. I PNG sono incorporati negli Excel, senza copie nella cartella dei report.
+Il database e i report precedenti sono conservati. Usando il database
+`prototype` i nuovi report vanno invece in `outputs/reports/prototype/`.
+
+Sono riusate le metriche delle viste SQL e le statistiche delle heatmap.
+La valutazione salvata viene selezionata automaticamente quando e' unica;
+se ce ne sono piu' di una, specificare `--evaluation-name`. Questa selezione
+riguarda i report; l'export delle due viste resta completo. Accetta anche
+`--output-directory` e `--overwrite`. I Bland-Altman richiedono almeno due
+segnali per tool/scenario per i conteggi e due coppie valide per tempi/ampiezze,
+come gli script originali. Ogni report include `Legenda formule`; l'export
+delle viste conserva soltanto le due schede richieste.
 
 ## Bland-Altman dei conteggi SCR
 
@@ -170,12 +244,12 @@ grafici ed eseguire:
 
 ```powershell
 python -m pip install -r requirements-plotting.txt
-python src/eda_benchmark/evaluation/tool_evaluation/plot_bland_altman.py --measure counts --output-directory results/figures/bland_altman/conteggi
+python src/eda_benchmark/evaluation/tool_evaluation/plot_bland_altman.py --measure counts
 ```
 
 Lo script legge le valutazioni gia' presenti nel database senza modificarle e
 salva tre PNG complessivi e 30 PNG separati per tool e scenario (10 segnali
-per gruppo) in `results/figures/bland_altman/conteggi/`. Accetta
+per gruppo) in `results/figures/<dataset>/bland_altman/`. Accetta
 `--database`, `--output-directory` e `--evaluation-name` per scegliere dati e
 destinazione. Ogni punto rappresenta un segnale: l'asse X e' la media dei due
 conteggi, l'asse Y e' `numero_eventi_tool - numero_eventi_gt`. Le linee sono
@@ -203,8 +277,8 @@ Per confrontare i tempi dei picchi o le ampiezze native di ogni coppia SCR
 abbinata, separando configurazione tool e scenario:
 
 ```powershell
-python src/eda_benchmark/evaluation/tool_evaluation/plot_bland_altman.py --measure times --output-directory results/figures/bland_altman/tempi
-python src/eda_benchmark/evaluation/tool_evaluation/plot_bland_altman.py --measure amplitudes --output-directory results/figures/bland_altman/ampiezza
+python src/eda_benchmark/evaluation/tool_evaluation/plot_bland_altman.py --measure times
+python src/eda_benchmark/evaluation/tool_evaluation/plot_bland_altman.py --measure amplitudes
 ```
 
 Ogni punto rappresenta un match, senza medie per segnale. Per i tempi si usa
@@ -252,7 +326,7 @@ Ogni metrica ha un CSV riepilogativo con conteggi, media, mediana e deviazione
 standard. Configurazioni e scenari senza valutazioni restano visibili con celle
 vuote.
 
-I file vengono salvati in `results/figures/f1_heatmap/`. Per scegliere un
+I file vengono salvati in `results/figures/<dataset>/f1_heatmap/`. Per scegliere un
 database, una cartella di output o una diversa configurazione di valutazione,
 usare `--database`, `--output-directory` e `--evaluation-name`.
 
@@ -322,7 +396,11 @@ To draw the existing evaluations without recalculating any matching:
 python src/eda_benchmark/evaluation/matching_evaluation/plot_matching.py
 ```
 
-The default destination is `results/evaluation/event_matching/plots`. Each
+La destinazione predefinita e' `outputs/matching/<nome_dataset>/`; per il
+prototipo viene riusata la sottocartella `outputs/matching/prototype/plots/`
+se gia' presente. Senza `--evaluation-name`, lo script dei soli grafici
+seleziona l'unica valutazione salvata nel database; se ce ne sono piu' di una
+serve indicare il nome. Each
 `signal_0001`, `signal_0002`, etc. folder contains a PNG for each saved tool
 evaluation. The filename includes the tool configuration and evaluation ID so
 different algorithms, repetitions and evaluation configurations stay distinct.
@@ -355,7 +433,7 @@ python src/eda_benchmark/data_management/dataset/plot_dataset_distributions.py
 ```
 
 Lo script legge il database in sola lettura e salva in
-`results/figures/distribuzioni_ground_truth` tre figure PNG/SVG: istogrammi
+`results/figures/<dataset>/distribuzioni_ground_truth` tre figure PNG/SVG: istogrammi
 complessivi, boxplot per scenario con tutti i dati e istogrammi per scenario
 con classi e scale comuni. Include i CSV dei singoli segnali, degli eventi e
 delle statistiche, oltre alle definizioni e alle formule nel README di output.
