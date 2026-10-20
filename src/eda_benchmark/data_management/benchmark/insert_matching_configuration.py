@@ -19,7 +19,7 @@ from eda_benchmark.evaluation.matching_evaluation.LiuHaralick_event_matching imp
     LIU_HARALICK_STRATEGY,
 )
 
-DEFAULT_PEAK_TOLERANCE_SECONDS = 0.7
+DEFAULT_PEAK_TOLERANCE_SECONDS = 0.5
 DEFAULT_EVALUATION_NOTE = (
     "Tolleranza inclusiva. Il matching massimizza prima il numero di coppie "
     "valide e, a parita', minimizza l'errore temporale assoluto totale."

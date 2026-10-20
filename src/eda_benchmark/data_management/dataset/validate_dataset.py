@@ -64,9 +64,9 @@ def validate_dataset(database_path: Path) -> dict[str, int]:
         indices[config_id].append(index)
 
         _require(samples == 3840, f"Generazione {generation_id}: campioni {samples}.")
-        _require(scr_count >= 1, f"{code}: nessuna SCR generata.")
+        _require(scr_count >= 0, f"{code}: conteggio SCR negativo.")
         _require(artifact_count >= 0, f"{code}: conteggio artefatti negativo.")
-        if target_snr is None:
+        if target_snr is None or scr_count == 0:
             _require(effective_snr is None, f"{code}: SNR dovrebbe essere NULL.")
         else:
             _require(effective_snr is not None and abs(effective_snr - target_snr) <= 1.0,
@@ -90,6 +90,12 @@ def validate_dataset(database_path: Path) -> dict[str, int]:
                  f"{file_path.name}: conteggio driver SCR errato.")
         _require(int(np.count_nonzero(arrays["artifact_driver"])) == artifact_count,
                  f"{file_path.name}: conteggio driver artefatti errato.")
+        if scr_count == 0:
+            # Senza impulsi SCR, EDArt produce fasica nulla e rumore nullo
+            # (la sua ampiezza dipende dalla varianza fasica); SNR non definito.
+            _require(np.count_nonzero(arrays["phasic_gt"]) == 0
+                     and np.count_nonzero(arrays["noise"]) == 0,
+                     f"{file_path.name}: fasica o rumore non nulli senza SCR.")
         if target_snr is None:
             _require(np.count_nonzero(arrays["noise"]) == 0,
                      f"{file_path.name}: rumore presente ma disabilitato.")

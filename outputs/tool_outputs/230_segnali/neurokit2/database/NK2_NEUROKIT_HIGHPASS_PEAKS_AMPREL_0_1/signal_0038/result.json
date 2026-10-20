@@ -1,0 +1,74 @@
+{
+  "signal": {
+    "id": 38,
+    "scenario_code": "SCN_002_POCHI_SCR",
+    "sampling_rate_hz": 32.0
+  },
+  "tool": {
+    "name": "NeuroKit2",
+    "version": "0.2.13",
+    "execution_time_ms": 6.867600022815168,
+    "pipeline": {
+      "cleaning_method": "neurokit",
+      "phasic_method": "highpass",
+      "phasic_cutoff_hz": 0.05,
+      "peaks_method": "neurokit",
+      "amplitude_min_relative": 0.1,
+      "missing_amplitude_policy": "exclude_peak",
+      "timing_scope": "signal_processing_only",
+      "cleaning_filter_defaults": {
+        "cutoff_hz": 3.0,
+        "order": 4,
+        "source": "neurokit2_default"
+      },
+      "phasic_filter_defaults": {
+        "order": 2,
+        "source": "neurokit2_default"
+      }
+    }
+  },
+  "matching": {
+    "performed": false,
+    "reason": "Il matching non viene eseguito in questo file; per le esecuzioni del benchmark viene calcolato separatamente nel database."
+  },
+  "ground_truth": [
+    {
+      "event_number": 1,
+      "peak_sample": 555,
+      "peak_time_s": 17.34375,
+      "amplitude_us": 0.3948042218002217
+    },
+    {
+      "event_number": 2,
+      "peak_sample": 2283,
+      "peak_time_s": 71.34375,
+      "amplitude_us": 0.24112680129579464
+    }
+  ],
+  "detections": [
+    {
+      "event_number": 1,
+      "peak_sample": 553,
+      "peak_time_s": 17.28125,
+      "amplitude_us": 0.3710760481327996
+    },
+    {
+      "event_number": 2,
+      "peak_sample": 1274,
+      "peak_time_s": 39.8125,
+      "amplitude_us": 0.06998069385929918
+    },
+    {
+      "event_number": 3,
+      "peak_sample": 2282,
+      "peak_time_s": 71.3125,
+      "amplitude_us": 0.2364965932566545
+    },
+    {
+      "event_number": 4,
+      "peak_sample": 3387,
+      "peak_time_s": 105.84375,
+      "amplitude_us": 0.12834462806923436
+    }
+  ]
+}

@@ -154,8 +154,10 @@ configurations = load_configurations(
 ### `create_missing_generations(database_path)`
 
 - **Descrizione:** crea le righe di generazione mancanti fino al numero previsto
-  per ciascuno scenario. Ogni nuova riga ha stato `IN_CORSO` e seed deterministico
-  `id_config_edart * 1_000_000 + indice_generazione`.
+  per ciascuno scenario. Ogni nuova riga ha stato `IN_CORSO` e un seed casuale
+  a 32 bit estratto con `secrets.randbits(32)`, non gia' usato nel database.
+  Il seed viene salvato prima della generazione: le righe esistenti conservano
+  il proprio seed e lo stesso seed con gli stessi parametri riproduce il segnale.
 - **Parametri:** `database_path: Path`.
 - **Valore restituito:** `list[int]` con gli ID delle sole generazioni create;
   `[]` se tutte le righe previste esistono già.

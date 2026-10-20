@@ -1,0 +1,648 @@
+{
+  "signal": {
+    "id": 152,
+    "scenario_code": "SCN_008_CONTAMINAZIONE_LIEVE_COMBINATA",
+    "sampling_rate_hz": 32.0
+  },
+  "tool": {
+    "name": "Ledalab",
+    "version": "V3.4.9",
+    "execution_time_ms": 873.2158,
+    "pipeline": {
+      "algorithm": "CDA",
+      "amplitude_min_us": 0.01,
+      "timing_scope": "signal_processing_only",
+      "batch_log": "C:\\Users\\linaa\\Desktop\\Uni\\Tesi\\EDA\\eda-signal-analysis-benchmark\\outputs\\tool_outputs\\200_segnali\\ledalab\\database\\LEDALAB_CDA_AMPABS_0_01_US_OPT2\\_batch_runs\\e9eb6dcad4e94b84a41b647e29794f04\\matlab_ledalab.log",
+      "optimize_initial_values": 2,
+      "peak_field": "analysis.peakTime",
+      "amplitude_field": "analysis.amp",
+      "duplicate_peak_policy": "keep_largest_amplitude_per_sample"
+    }
+  },
+  "matching": {
+    "performed": false,
+    "reason": "Il matching non viene eseguito in questo file; per le esecuzioni del benchmark viene calcolato separatamente nel database."
+  },
+  "ground_truth": [
+    {
+      "event_number": 1,
+      "peak_sample": 234,
+      "peak_time_s": 7.3125,
+      "amplitude_us": 0.1815671191002523
+    },
+    {
+      "event_number": 2,
+      "peak_sample": 330,
+      "peak_time_s": 10.3125,
+      "amplitude_us": 0.16999650722305817
+    },
+    {
+      "event_number": 3,
+      "peak_sample": 1034,
+      "peak_time_s": 32.3125,
+      "amplitude_us": 0.22501658030110044
+    },
+    {
+      "event_number": 4,
+      "peak_sample": 1162,
+      "peak_time_s": 36.3125,
+      "amplitude_us": 0.4813124301957628
+    },
+    {
+      "event_number": 5,
+      "peak_sample": 1418,
+      "peak_time_s": 44.3125,
+      "amplitude_us": 0.1870138137087569
+    },
+    {
+      "event_number": 6,
+      "peak_sample": 1994,
+      "peak_time_s": 62.3125,
+      "amplitude_us": 0.24810096093135175
+    },
+    {
+      "event_number": 7,
+      "peak_sample": 2218,
+      "peak_time_s": 69.3125,
+      "amplitude_us": 0.27291887763452877
+    },
+    {
+      "event_number": 8,
+      "peak_sample": 2762,
+      "peak_time_s": 86.3125,
+      "amplitude_us": 0.19593413006369262
+    },
+    {
+      "event_number": 9,
+      "peak_sample": 2890,
+      "peak_time_s": 90.3125,
+      "amplitude_us": 0.348287998025613
+    },
+    {
+      "event_number": 10,
+      "peak_sample": 3306,
+      "peak_time_s": 103.3125,
+      "amplitude_us": 0.1565394157469807
+    },
+    {
+      "event_number": 11,
+      "peak_sample": 3338,
+      "peak_time_s": 104.3125,
+      "amplitude_us": 0.47051584168312427
+    },
+    {
+      "event_number": 12,
+      "peak_sample": 3562,
+      "peak_time_s": 111.3125,
+      "amplitude_us": 0.4027887086485087
+    }
+  ],
+  "detections": [
+    {
+      "event_number": 1,
+      "peak_sample": 236,
+      "peak_time_s": 7.375,
+      "amplitude_us": 0.175394860587391
+    },
+    {
+      "event_number": 2,
+      "peak_sample": 332,
+      "peak_time_s": 10.375,
+      "amplitude_us": 0.175347889791553
+    },
+    {
+      "event_number": 3,
+      "peak_sample": 672,
+      "peak_time_s": 21.0,
+      "amplitude_us": 0.0108009008886357
+    },
+    {
+      "event_number": 4,
+      "peak_sample": 704,
+      "peak_time_s": 22.0,
+      "amplitude_us": 0.0112598566498642
+    },
+    {
+      "event_number": 5,
+      "peak_sample": 749,
+      "peak_time_s": 23.40625,
+      "amplitude_us": 0.0109152145737968
+    },
+    {
+      "event_number": 6,
+      "peak_sample": 838,
+      "peak_time_s": 26.1875,
+      "amplitude_us": 0.0124886040968176
+    },
+    {
+      "event_number": 7,
+      "peak_sample": 860,
+      "peak_time_s": 26.875,
+      "amplitude_us": 0.0129186424121256
+    },
+    {
+      "event_number": 8,
+      "peak_sample": 906,
+      "peak_time_s": 28.3125,
+      "amplitude_us": 0.0142373664449574
+    },
+    {
+      "event_number": 9,
+      "peak_sample": 937,
+      "peak_time_s": 29.28125,
+      "amplitude_us": 0.0190745591902052
+    },
+    {
+      "event_number": 10,
+      "peak_sample": 968,
+      "peak_time_s": 30.25,
+      "amplitude_us": 0.0168764287955752
+    },
+    {
+      "event_number": 11,
+      "peak_sample": 992,
+      "peak_time_s": 31.0,
+      "amplitude_us": 0.0129353578665212
+    },
+    {
+      "event_number": 12,
+      "peak_sample": 1011,
+      "peak_time_s": 31.59375,
+      "amplitude_us": 0.0214292711814772
+    },
+    {
+      "event_number": 13,
+      "peak_sample": 1037,
+      "peak_time_s": 32.40625,
+      "amplitude_us": 0.249347414241447
+    },
+    {
+      "event_number": 14,
+      "peak_sample": 1061,
+      "peak_time_s": 33.15625,
+      "amplitude_us": 0.0150246901801034
+    },
+    {
+      "event_number": 15,
+      "peak_sample": 1080,
+      "peak_time_s": 33.75,
+      "amplitude_us": 0.0211293781248429
+    },
+    {
+      "event_number": 16,
+      "peak_sample": 1096,
+      "peak_time_s": 34.25,
+      "amplitude_us": 0.0242314907477107
+    },
+    {
+      "event_number": 17,
+      "peak_sample": 1111,
+      "peak_time_s": 34.71875,
+      "amplitude_us": 0.018760582838298
+    },
+    {
+      "event_number": 18,
+      "peak_sample": 1131,
+      "peak_time_s": 35.34375,
+      "amplitude_us": 0.0363407493095155
+    },
+    {
+      "event_number": 19,
+      "peak_sample": 1164,
+      "peak_time_s": 36.375,
+      "amplitude_us": 0.52956160271301
+    },
+    {
+      "event_number": 20,
+      "peak_sample": 1199,
+      "peak_time_s": 37.46875,
+      "amplitude_us": 0.0334798698931054
+    },
+    {
+      "event_number": 21,
+      "peak_sample": 1221,
+      "peak_time_s": 38.15625,
+      "amplitude_us": 0.0315494765711229
+    },
+    {
+      "event_number": 22,
+      "peak_sample": 1243,
+      "peak_time_s": 38.84375,
+      "amplitude_us": 0.0488042393147581
+    },
+    {
+      "event_number": 23,
+      "peak_sample": 1267,
+      "peak_time_s": 39.59375,
+      "amplitude_us": 0.0336839603572301
+    },
+    {
+      "event_number": 24,
+      "peak_sample": 1285,
+      "peak_time_s": 40.15625,
+      "amplitude_us": 0.0169168416406252
+    },
+    {
+      "event_number": 25,
+      "peak_sample": 1297,
+      "peak_time_s": 40.53125,
+      "amplitude_us": 0.0211932893360442
+    },
+    {
+      "event_number": 26,
+      "peak_sample": 1313,
+      "peak_time_s": 41.03125,
+      "amplitude_us": 0.0192121426442875
+    },
+    {
+      "event_number": 27,
+      "peak_sample": 1329,
+      "peak_time_s": 41.53125,
+      "amplitude_us": 0.0173434062881466
+    },
+    {
+      "event_number": 28,
+      "peak_sample": 1344,
+      "peak_time_s": 42.0,
+      "amplitude_us": 0.0174626161328467
+    },
+    {
+      "event_number": 29,
+      "peak_sample": 1373,
+      "peak_time_s": 42.90625,
+      "amplitude_us": 0.0249038529063517
+    },
+    {
+      "event_number": 30,
+      "peak_sample": 1421,
+      "peak_time_s": 44.40625,
+      "amplitude_us": 0.211606476335472
+    },
+    {
+      "event_number": 31,
+      "peak_sample": 1454,
+      "peak_time_s": 45.4375,
+      "amplitude_us": 0.0145696803972687
+    },
+    {
+      "event_number": 32,
+      "peak_sample": 1482,
+      "peak_time_s": 46.3125,
+      "amplitude_us": 0.0243587991848992
+    },
+    {
+      "event_number": 33,
+      "peak_sample": 1516,
+      "peak_time_s": 47.375,
+      "amplitude_us": 0.0220466858538274
+    },
+    {
+      "event_number": 34,
+      "peak_sample": 1542,
+      "peak_time_s": 48.1875,
+      "amplitude_us": 0.0201250691330024
+    },
+    {
+      "event_number": 35,
+      "peak_sample": 1568,
+      "peak_time_s": 49.0,
+      "amplitude_us": 0.0174943640130886
+    },
+    {
+      "event_number": 36,
+      "peak_sample": 1595,
+      "peak_time_s": 49.84375,
+      "amplitude_us": 0.0148951200943456
+    },
+    {
+      "event_number": 37,
+      "peak_sample": 1615,
+      "peak_time_s": 50.46875,
+      "amplitude_us": 0.011457821139873
+    },
+    {
+      "event_number": 38,
+      "peak_sample": 1656,
+      "peak_time_s": 51.75,
+      "amplitude_us": 0.011779536938299
+    },
+    {
+      "event_number": 39,
+      "peak_sample": 1915,
+      "peak_time_s": 59.84375,
+      "amplitude_us": 0.0155871759636605
+    },
+    {
+      "event_number": 40,
+      "peak_sample": 1958,
+      "peak_time_s": 61.1875,
+      "amplitude_us": 0.0122707631241585
+    },
+    {
+      "event_number": 41,
+      "peak_sample": 1999,
+      "peak_time_s": 62.46875,
+      "amplitude_us": 0.285739433397659
+    },
+    {
+      "event_number": 42,
+      "peak_sample": 2048,
+      "peak_time_s": 64.0,
+      "amplitude_us": 0.0331418060459025
+    },
+    {
+      "event_number": 43,
+      "peak_sample": 2068,
+      "peak_time_s": 64.625,
+      "amplitude_us": 0.020145379463985
+    },
+    {
+      "event_number": 44,
+      "peak_sample": 2088,
+      "peak_time_s": 65.25,
+      "amplitude_us": 0.0252764472562982
+    },
+    {
+      "event_number": 45,
+      "peak_sample": 2112,
+      "peak_time_s": 66.0,
+      "amplitude_us": 0.0365949125510197
+    },
+    {
+      "event_number": 46,
+      "peak_sample": 2131,
+      "peak_time_s": 66.59375,
+      "amplitude_us": 0.013712731954344
+    },
+    {
+      "event_number": 47,
+      "peak_sample": 2147,
+      "peak_time_s": 67.09375,
+      "amplitude_us": 0.0225420633037434
+    },
+    {
+      "event_number": 48,
+      "peak_sample": 2166,
+      "peak_time_s": 67.6875,
+      "amplitude_us": 0.0278001338248533
+    },
+    {
+      "event_number": 49,
+      "peak_sample": 2184,
+      "peak_time_s": 68.25,
+      "amplitude_us": 0.0208712191234095
+    },
+    {
+      "event_number": 50,
+      "peak_sample": 2220,
+      "peak_time_s": 69.375,
+      "amplitude_us": 0.329004457872308
+    },
+    {
+      "event_number": 51,
+      "peak_sample": 2253,
+      "peak_time_s": 70.40625,
+      "amplitude_us": 0.0219374989368041
+    },
+    {
+      "event_number": 52,
+      "peak_sample": 2272,
+      "peak_time_s": 71.0,
+      "amplitude_us": 0.0374477221202418
+    },
+    {
+      "event_number": 53,
+      "peak_sample": 2295,
+      "peak_time_s": 71.71875,
+      "amplitude_us": 0.033479349938723
+    },
+    {
+      "event_number": 54,
+      "peak_sample": 2315,
+      "peak_time_s": 72.34375,
+      "amplitude_us": 0.0412713638999812
+    },
+    {
+      "event_number": 55,
+      "peak_sample": 2342,
+      "peak_time_s": 73.1875,
+      "amplitude_us": 0.0501842097475417
+    },
+    {
+      "event_number": 56,
+      "peak_sample": 2367,
+      "peak_time_s": 73.96875,
+      "amplitude_us": 0.0371080668907339
+    },
+    {
+      "event_number": 57,
+      "peak_sample": 2385,
+      "peak_time_s": 74.53125,
+      "amplitude_us": 0.0130812025517355
+    },
+    {
+      "event_number": 58,
+      "peak_sample": 2404,
+      "peak_time_s": 75.125,
+      "amplitude_us": 0.0460837131988199
+    },
+    {
+      "event_number": 59,
+      "peak_sample": 2429,
+      "peak_time_s": 75.90625,
+      "amplitude_us": 0.0354310279540591
+    },
+    {
+      "event_number": 60,
+      "peak_sample": 2449,
+      "peak_time_s": 76.53125,
+      "amplitude_us": 0.0299079208406256
+    },
+    {
+      "event_number": 61,
+      "peak_sample": 2471,
+      "peak_time_s": 77.21875,
+      "amplitude_us": 0.0347879694310841
+    },
+    {
+      "event_number": 62,
+      "peak_sample": 2494,
+      "peak_time_s": 77.9375,
+      "amplitude_us": 0.0291535293531666
+    },
+    {
+      "event_number": 63,
+      "peak_sample": 2514,
+      "peak_time_s": 78.5625,
+      "amplitude_us": 0.021438309850129
+    },
+    {
+      "event_number": 64,
+      "peak_sample": 2529,
+      "peak_time_s": 79.03125,
+      "amplitude_us": 0.0124572807976811
+    },
+    {
+      "event_number": 65,
+      "peak_sample": 2540,
+      "peak_time_s": 79.375,
+      "amplitude_us": 0.0145235498824956
+    },
+    {
+      "event_number": 66,
+      "peak_sample": 2561,
+      "peak_time_s": 80.03125,
+      "amplitude_us": 0.0231920673681141
+    },
+    {
+      "event_number": 67,
+      "peak_sample": 2587,
+      "peak_time_s": 80.84375,
+      "amplitude_us": 0.0164823214947024
+    },
+    {
+      "event_number": 68,
+      "peak_sample": 2764,
+      "peak_time_s": 86.375,
+      "amplitude_us": 0.184879233081429
+    },
+    {
+      "event_number": 69,
+      "peak_sample": 2892,
+      "peak_time_s": 90.375,
+      "amplitude_us": 0.353959047133634
+    },
+    {
+      "event_number": 70,
+      "peak_sample": 2934,
+      "peak_time_s": 91.6875,
+      "amplitude_us": 0.0113908642250254
+    },
+    {
+      "event_number": 71,
+      "peak_sample": 2983,
+      "peak_time_s": 93.21875,
+      "amplitude_us": 0.0141651850091635
+    },
+    {
+      "event_number": 72,
+      "peak_sample": 3227,
+      "peak_time_s": 100.84375,
+      "amplitude_us": 0.0125331724755974
+    },
+    {
+      "event_number": 73,
+      "peak_sample": 3308,
+      "peak_time_s": 103.375,
+      "amplitude_us": 0.178668958758549
+    },
+    {
+      "event_number": 74,
+      "peak_sample": 3340,
+      "peak_time_s": 104.375,
+      "amplitude_us": 0.473030739184543
+    },
+    {
+      "event_number": 75,
+      "peak_sample": 3381,
+      "peak_time_s": 105.65625,
+      "amplitude_us": 0.0154831627555244
+    },
+    {
+      "event_number": 76,
+      "peak_sample": 3401,
+      "peak_time_s": 106.28125,
+      "amplitude_us": 0.0249399311125369
+    },
+    {
+      "event_number": 77,
+      "peak_sample": 3420,
+      "peak_time_s": 106.875,
+      "amplitude_us": 0.019638978627337
+    },
+    {
+      "event_number": 78,
+      "peak_sample": 3437,
+      "peak_time_s": 107.40625,
+      "amplitude_us": 0.0211538657977946
+    },
+    {
+      "event_number": 79,
+      "peak_sample": 3457,
+      "peak_time_s": 108.03125,
+      "amplitude_us": 0.0269968890363792
+    },
+    {
+      "event_number": 80,
+      "peak_sample": 3493,
+      "peak_time_s": 109.15625,
+      "amplitude_us": 0.0206447516849814
+    },
+    {
+      "event_number": 81,
+      "peak_sample": 3516,
+      "peak_time_s": 109.875,
+      "amplitude_us": 0.0178561863756918
+    },
+    {
+      "event_number": 82,
+      "peak_sample": 3536,
+      "peak_time_s": 110.5,
+      "amplitude_us": 0.0132569486784022
+    },
+    {
+      "event_number": 83,
+      "peak_sample": 3564,
+      "peak_time_s": 111.375,
+      "amplitude_us": 0.423285751276878
+    },
+    {
+      "event_number": 84,
+      "peak_sample": 3606,
+      "peak_time_s": 112.6875,
+      "amplitude_us": 0.0189669943457516
+    },
+    {
+      "event_number": 85,
+      "peak_sample": 3626,
+      "peak_time_s": 113.3125,
+      "amplitude_us": 0.0190667862455588
+    },
+    {
+      "event_number": 86,
+      "peak_sample": 3640,
+      "peak_time_s": 113.75,
+      "amplitude_us": 0.01639633568989
+    },
+    {
+      "event_number": 87,
+      "peak_sample": 3656,
+      "peak_time_s": 114.25,
+      "amplitude_us": 0.0149827749895036
+    },
+    {
+      "event_number": 88,
+      "peak_sample": 3672,
+      "peak_time_s": 114.75,
+      "amplitude_us": 0.0133759054219652
+    },
+    {
+      "event_number": 89,
+      "peak_sample": 3700,
+      "peak_time_s": 115.625,
+      "amplitude_us": 0.0131210379697756
+    },
+    {
+      "event_number": 90,
+      "peak_sample": 3716,
+      "peak_time_s": 116.125,
+      "amplitude_us": 0.011106810679422
+    },
+    {
+      "event_number": 91,
+      "peak_sample": 3757,
+      "peak_time_s": 117.40625,
+      "amplitude_us": 0.0133996854069831
+    }
+  ]
+}

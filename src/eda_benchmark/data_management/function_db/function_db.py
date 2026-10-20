@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import math
+import secrets
 import sqlite3
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -24,7 +25,7 @@ DEFAULT_DATABASE_PATH = (
 GroundTruthEvent = tuple[int, int, float]
 Detection = tuple[int, int, float, float]
 DatabaseRow = sqlite3.Row
-DEFAULT_EVALUATION_NAME = "LIU_HARALICK_TOL_0_7S"
+DEFAULT_EVALUATION_NAME = "LIU_HARALICK_TOL_0_5S"
 
 
 @contextmanager
@@ -454,10 +455,11 @@ class GenerationParameters:
 
 
 def create_missing_generations(database_path: Path) -> list[int]:
-    """Crea righe IN_CORSO fino al numero previsto per ogni scenario."""
+    """Crea righe IN_CORSO con seed casuali, conservando quelli gia' assegnati."""
 
     created_ids: list[int] = []
     with open_database(database_path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
         configurations = connection.execute(
             "SELECT id_config_edart, numero_segnali_previsti "
             "FROM configurazione_edart ORDER BY id_config_edart"
@@ -465,6 +467,7 @@ def create_missing_generations(database_path: Path) -> list[int]:
         if not configurations:
             raise RuntimeError("Nessuna configurazione: eseguire insert_scenario.py.")
 
+        used_seeds = {int(row[0]) for row in connection.execute("SELECT seed FROM generazione")}
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
         for configuration_id, planned in configurations:
             existing_indices = {
@@ -477,7 +480,12 @@ def create_missing_generations(database_path: Path) -> list[int]:
             for index in range(1, int(planned) + 1):
                 if index in existing_indices:
                     continue
-                seed = int(configuration_id) * 1_000_000 + index
+                # NumPy/EDArt accetta seed da 0 a 2**32 - 1. L'estrazione
+                # non dipende dallo stato casuale usato per generare i segnali.
+                seed = secrets.randbits(32)
+                while seed in used_seeds:
+                    seed = secrets.randbits(32)
+                used_seeds.add(seed)
                 cursor = connection.execute(
                     """
                     INSERT INTO generazione (

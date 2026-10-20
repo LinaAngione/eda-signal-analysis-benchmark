@@ -1,0 +1,11 @@
+Fonte: data/generated/230_segnali_seed_casuali/eda_dataset.sqlite3 (sola lettura).
+230 segnali, 690 valutazioni, una configurazione di matching.
+Ogni osservazione rappresenta una metrica per segnale. Gli scenari sono aggregati.
+Valori NULL esclusi, mai sostituiti con zero; n indicato sui grafici.
+Le densità dei violini sono stime smussate, limitate al range osservato.
+Tempi: densità e asse in scala log10; etichette in millisecondi.
+Ampiezze: definizioni native NeuroKit2 SCR_Amplitude, Ledalab TTP trough2peakAnalysis.amp, CDA analysis.amp, confrontate con ampiezza teorica EDArt.
+Gli errori di picco e ampiezza riguardano le sole coppie abbinate.
+Le metriche provengono dalla vista SQL esistente, senza ricalcolare il matching.
+Mediana e quartili sono calcolati sui valori definiti.
+Database invariato, verificato tramite SHA-256.

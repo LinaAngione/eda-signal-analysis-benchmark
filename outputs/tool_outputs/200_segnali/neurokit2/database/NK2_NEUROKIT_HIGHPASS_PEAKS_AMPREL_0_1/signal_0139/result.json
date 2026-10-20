@@ -1,0 +1,170 @@
+{
+  "signal": {
+    "id": 139,
+    "scenario_code": "SCN_007_ALTA_DENSITA_ARTEFATTI",
+    "sampling_rate_hz": 32.0
+  },
+  "tool": {
+    "name": "NeuroKit2",
+    "version": "0.2.13",
+    "execution_time_ms": 11.567299952730536,
+    "pipeline": {
+      "cleaning_method": "neurokit",
+      "phasic_method": "highpass",
+      "phasic_cutoff_hz": 0.05,
+      "peaks_method": "neurokit",
+      "amplitude_min_relative": 0.1,
+      "missing_amplitude_policy": "exclude_peak",
+      "timing_scope": "signal_processing_only",
+      "cleaning_filter_defaults": {
+        "cutoff_hz": 3.0,
+        "order": 4,
+        "source": "neurokit2_default"
+      },
+      "phasic_filter_defaults": {
+        "order": 2,
+        "source": "neurokit2_default"
+      }
+    }
+  },
+  "matching": {
+    "performed": false,
+    "reason": "Il matching non viene eseguito in questo file; per le esecuzioni del benchmark viene calcolato separatamente nel database."
+  },
+  "ground_truth": [
+    {
+      "event_number": 1,
+      "peak_sample": 551,
+      "peak_time_s": 17.21875,
+      "amplitude_us": 0.49172880511547845
+    },
+    {
+      "event_number": 2,
+      "peak_sample": 1255,
+      "peak_time_s": 39.21875,
+      "amplitude_us": 0.5769458789536605
+    },
+    {
+      "event_number": 3,
+      "peak_sample": 1447,
+      "peak_time_s": 45.21875,
+      "amplitude_us": 0.3717443164680007
+    },
+    {
+      "event_number": 4,
+      "peak_sample": 1479,
+      "peak_time_s": 46.21875,
+      "amplitude_us": 0.2735022754098702
+    },
+    {
+      "event_number": 5,
+      "peak_sample": 2151,
+      "peak_time_s": 67.21875,
+      "amplitude_us": 0.5343411019573722
+    },
+    {
+      "event_number": 6,
+      "peak_sample": 2247,
+      "peak_time_s": 70.21875,
+      "amplitude_us": 0.3095304658384626
+    },
+    {
+      "event_number": 7,
+      "peak_sample": 3111,
+      "peak_time_s": 97.21875,
+      "amplitude_us": 0.29363656285636563
+    },
+    {
+      "event_number": 8,
+      "peak_sample": 3367,
+      "peak_time_s": 105.21875,
+      "amplitude_us": 0.34629594969373767
+    },
+    {
+      "event_number": 9,
+      "peak_sample": 3463,
+      "peak_time_s": 108.21875,
+      "amplitude_us": 0.30225901180034126
+    }
+  ],
+  "detections": [
+    {
+      "event_number": 1,
+      "peak_sample": 272,
+      "peak_time_s": 8.5,
+      "amplitude_us": 1.2046952466857244
+    },
+    {
+      "event_number": 2,
+      "peak_sample": 910,
+      "peak_time_s": 28.4375,
+      "amplitude_us": 0.12343403675072877
+    },
+    {
+      "event_number": 3,
+      "peak_sample": 1251,
+      "peak_time_s": 39.09375,
+      "amplitude_us": 0.5174047253684738
+    },
+    {
+      "event_number": 4,
+      "peak_sample": 1360,
+      "peak_time_s": 42.5,
+      "amplitude_us": 0.7551854969777084
+    },
+    {
+      "event_number": 5,
+      "peak_sample": 1469,
+      "peak_time_s": 45.90625,
+      "amplitude_us": 0.5750213393935962
+    },
+    {
+      "event_number": 6,
+      "peak_sample": 1815,
+      "peak_time_s": 56.71875,
+      "amplitude_us": 0.36351091021915694
+    },
+    {
+      "event_number": 7,
+      "peak_sample": 2149,
+      "peak_time_s": 67.15625,
+      "amplitude_us": 0.5017189780762343
+    },
+    {
+      "event_number": 8,
+      "peak_sample": 2237,
+      "peak_time_s": 69.90625,
+      "amplitude_us": 0.20099253161902678
+    },
+    {
+      "event_number": 9,
+      "peak_sample": 2632,
+      "peak_time_s": 82.25,
+      "amplitude_us": 0.1398709214471384
+    },
+    {
+      "event_number": 10,
+      "peak_sample": 2905,
+      "peak_time_s": 90.78125,
+      "amplitude_us": 0.521087856360963
+    },
+    {
+      "event_number": 11,
+      "peak_sample": 3115,
+      "peak_time_s": 97.34375,
+      "amplitude_us": 0.32405127797665306
+    },
+    {
+      "event_number": 12,
+      "peak_sample": 3365,
+      "peak_time_s": 105.15625,
+      "amplitude_us": 0.3267132062529062
+    },
+    {
+      "event_number": 13,
+      "peak_sample": 3454,
+      "peak_time_s": 107.9375,
+      "amplitude_us": 0.2143272829517694
+    }
+  ]
+}

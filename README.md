@@ -83,6 +83,16 @@ Il database operativo conserva il percorso
 `data/generated/prototype/eda_dataset.sqlite3`; la riorganizzazione riguarda
 le cartelle del codice.
 
+Ogni nuova generazione riceve un seed casuale a 32 bit, salvato nella colonna
+`generazione.seed` prima di produrre il segnale. I seed sono univoci all'interno
+del database. Un nuovo database riceve nuove estrazioni; rilanciando i comandi
+sullo stesso database, le generazioni gia' registrate conservano i propri seed.
+Con lo stesso seed, gli stessi parametri e lo stesso ambiente del generatore
+si possono ricostruire gli stessi vettori. La modifica non cambia i seed o i
+segnali dei database precedenti, che usavano la formula basata su scenario e indice.
+Sono valide anche realizzazioni senza SCR: EDArt produce fasica e rumore nulli
+e lo SNR effettivo resta non definito (`NULL`), anche se era impostato un target.
+
 Alla fine, `generate_and_store_signal.py` crea o aggiorna `Ground_Truth_SCR.xlsx`
 nella cartella del database, accanto a `signals/` e `plots/`. Contiene tutti gli
 eventi SCR delle generazioni completate (onset, picco e ampiezza, con tempi in
@@ -440,3 +450,18 @@ delle statistiche, oltre alle definizioni e alle formule nel README di output.
 Il conteggio usa una osservazione per segnale, mentre le ampiezze usano una
 osservazione per SCR teorica. Non applica i tool né ricalcola il matching.
 Le opzioni `--database` e `--output-directory` selezionano origine e destinazione.
+
+## Violin delle metriche dei tool
+
+```powershell
+python src/eda_benchmark/evaluation/tool_evaluation/plot_violin.py
+python src/eda_benchmark/evaluation/tool_evaluation/plot_violin.py --database data/generated/230_segnali_seed_casuali/eda_dataset.sqlite3
+```
+
+Salva `violin_metriche.png` e `.svg` in `results/figures/<dataset>/violin`:
+F1, precisione, recall e MAE di ampiezza, una misura per segnale e configurazione,
+su tutti gli scenari. Legge le metriche SQL in sola lettura, esclude i valori
+non definiti e indica mediana, quartili e numerosita'. Il MAE riguarda solo
+le coppie abbinate e usa le ampiezze native dei tool. Senza opzioni usa il
+prototipo; `--output-directory` cambia destinazione e `--evaluation-name`
+seleziona il matching quando ne esiste piu' di uno.

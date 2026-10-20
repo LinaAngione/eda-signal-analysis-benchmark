@@ -1,0 +1,164 @@
+{
+  "signal": {
+    "id": 102,
+    "scenario_code": "SCN_006_BASSA_DENSITA_ARTEFATTI",
+    "sampling_rate_hz": 32.0
+  },
+  "tool": {
+    "name": "Ledalab",
+    "version": "V3.4.9",
+    "execution_time_ms": 0.6713,
+    "pipeline": {
+      "algorithm": "TTP",
+      "amplitude_min_us": 0.01,
+      "timing_scope": "signal_processing_only",
+      "batch_log": "C:\\Users\\linaa\\Desktop\\Uni\\Tesi\\EDA\\eda-signal-analysis-benchmark\\outputs\\tool_outputs\\200_segnali\\ledalab\\database\\LEDALAB_TTP_AMPABS_0_01_US\\_batch_runs\\5aaed1d3c2ae4a949ccb9679d032fe36\\matlab_ledalab.log"
+    }
+  },
+  "matching": {
+    "performed": false,
+    "reason": "Il matching non viene eseguito in questo file; per le esecuzioni del benchmark viene calcolato separatamente nel database."
+  },
+  "ground_truth": [
+    {
+      "event_number": 1,
+      "peak_sample": 271,
+      "peak_time_s": 8.46875,
+      "amplitude_us": 0.1290051753832182
+    },
+    {
+      "event_number": 2,
+      "peak_sample": 303,
+      "peak_time_s": 9.46875,
+      "amplitude_us": 0.22573905372295996
+    },
+    {
+      "event_number": 3,
+      "peak_sample": 911,
+      "peak_time_s": 28.46875,
+      "amplitude_us": 0.21464855305149422
+    },
+    {
+      "event_number": 4,
+      "peak_sample": 975,
+      "peak_time_s": 30.46875,
+      "amplitude_us": 0.5146258442944035
+    },
+    {
+      "event_number": 5,
+      "peak_sample": 1327,
+      "peak_time_s": 41.46875,
+      "amplitude_us": 0.4717761328383101
+    },
+    {
+      "event_number": 6,
+      "peak_sample": 1455,
+      "peak_time_s": 45.46875,
+      "amplitude_us": 1.3217776321564532
+    },
+    {
+      "event_number": 7,
+      "peak_sample": 2223,
+      "peak_time_s": 69.46875,
+      "amplitude_us": 0.19892745888772548
+    },
+    {
+      "event_number": 8,
+      "peak_sample": 2319,
+      "peak_time_s": 72.46875,
+      "amplitude_us": 0.26178873550957993
+    },
+    {
+      "event_number": 9,
+      "peak_sample": 2415,
+      "peak_time_s": 75.46875,
+      "amplitude_us": 0.26053903606567147
+    },
+    {
+      "event_number": 10,
+      "peak_sample": 3055,
+      "peak_time_s": 95.46875,
+      "amplitude_us": 0.18771666925036234
+    },
+    {
+      "event_number": 11,
+      "peak_sample": 3695,
+      "peak_time_s": 115.46875,
+      "amplitude_us": 0.49085322399270187
+    },
+    {
+      "event_number": 12,
+      "peak_sample": 3823,
+      "peak_time_s": 119.46875,
+      "amplitude_us": 0.2344779636688428
+    }
+  ],
+  "detections": [
+    {
+      "event_number": 1,
+      "peak_sample": 296,
+      "peak_time_s": 9.25,
+      "amplitude_us": 0.339131579076579
+    },
+    {
+      "event_number": 2,
+      "peak_sample": 901,
+      "peak_time_s": 28.15625,
+      "amplitude_us": 0.164543641261544
+    },
+    {
+      "event_number": 3,
+      "peak_sample": 966,
+      "peak_time_s": 30.1875,
+      "amplitude_us": 0.411166750767887
+    },
+    {
+      "event_number": 4,
+      "peak_sample": 1328,
+      "peak_time_s": 41.5,
+      "amplitude_us": 0.461712872775836
+    },
+    {
+      "event_number": 5,
+      "peak_sample": 1453,
+      "peak_time_s": 45.40625,
+      "amplitude_us": 1.22532123786698
+    },
+    {
+      "event_number": 6,
+      "peak_sample": 2200,
+      "peak_time_s": 68.75,
+      "amplitude_us": 0.0773718643220782
+    },
+    {
+      "event_number": 7,
+      "peak_sample": 2299,
+      "peak_time_s": 71.84375,
+      "amplitude_us": 0.118859390587514
+    },
+    {
+      "event_number": 8,
+      "peak_sample": 2394,
+      "peak_time_s": 74.8125,
+      "amplitude_us": 0.112689448323331
+    },
+    {
+      "event_number": 9,
+      "peak_sample": 3480,
+      "peak_time_s": 108.75,
+      "amplitude_us": 1.92614208750049
+    },
+    {
+      "event_number": 10,
+      "peak_sample": 3687,
+      "peak_time_s": 115.21875,
+      "amplitude_us": 0.395013552798702
+    },
+    {
+      "event_number": 11,
+      "peak_sample": 3801,
+      "peak_time_s": 118.78125,
+      "amplitude_us": 0.0879188855993789
+    }
+  ]
+}
