@@ -75,8 +75,7 @@ def create_violin_plots(database, output_directory, evaluation_name=None):
              ha="center", fontsize=9)
     fig.tight_layout(rect=(0, 0.07, 1, 0.94))
     output_directory.mkdir(parents=True, exist_ok=True)
-    for extension in ("png", "svg"):
-        fig.savefig(output_directory / f"violin_metriche.{extension}", dpi=300)
+    fig.savefig(output_directory / "violin_metriche.png", dpi=300)
     plt.close(fig)
     return output_directory
 

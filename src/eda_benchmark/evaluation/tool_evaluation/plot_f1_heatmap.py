@@ -1,4 +1,4 @@
-"""Crea heatmap dinamiche di F1 e PPV per configurazione e scenario EDA."""
+"""Crea la heatmap dinamica di F1 per configurazione e scenario EDA."""
 
 from __future__ import annotations
 
@@ -97,8 +97,8 @@ def create_performance_heatmaps(
     database_path: Path,
     output_directory: Path,
     evaluation_name: str = DEFAULT_EVALUATION_NAME,
-) -> tuple[Path, Path, Path, Path]:
-    """Salva heatmap F1 e PPV e i rispettivi riepiloghi statistici.
+) -> tuple[Path, Path]:
+    """Salva la heatmap F1 e il relativo riepilogo statistico.
 
     Le heatmap riportano la media della metrica calcolata sui singoli segnali.
     Configurazioni e scenari sono letti dalle rispettive tabelle, quindi le
@@ -125,76 +125,43 @@ def create_performance_heatmaps(
 
     evaluation_counts: dict[tuple[int, int], int] = defaultdict(int)
     f1_scores: dict[tuple[int, int], list[float]] = defaultdict(list)
-    ppv_scores: dict[tuple[int, int], list[float]] = defaultdict(list)
     for row in metric_rows:
         key = (row["id_config_tool"], row["id_config_edart"])
         evaluation_counts[key] += 1
-        for column, metric_name, destination in (
-            ("f1_score", "F1", f1_scores),
-            ("ppv", "PPV", ppv_scores),
-        ):
-            raw_value = row[column]
-            if raw_value is None:
-                continue
-            score = float(raw_value)
-            if not math.isfinite(score) or not 0.0 <= score <= 1.0:
-                raise ValueError(
-                    f"Valore {metric_name} fuori dall'intervallo atteso [0, 1]: "
-                    f"{raw_value}"
-                )
-            destination[key].append(score)
+        raw_value = row["f1_score"]
+        if raw_value is None:
+            continue
+        score = float(raw_value)
+        if not math.isfinite(score) or not 0.0 <= score <= 1.0:
+            raise ValueError(
+                f"Valore F1 fuori dall'intervallo atteso [0, 1]: {raw_value}"
+            )
+        f1_scores[key].append(score)
 
     if not any(f1_scores.values()):
         raise ValueError(f"Nessun valore F1 valido trovato per: {evaluation_name}")
-    if not any(ppv_scores.values()):
-        raise ValueError(f"Nessun valore PPV definito trovato per: {evaluation_name}")
 
     output_directory.mkdir(parents=True, exist_ok=True)
     f1_image_path = output_directory / "f1_score_heatmap.png"
-    ppv_image_path = output_directory / "ppv_heatmap.png"
     f1_summary_path = output_directory / "f1_score_summary.csv"
-    ppv_summary_path = output_directory / "ppv_summary.csv"
-
-    for metric_key, metric_label, values, image_path, summary_path in (
-        (
-            "f1",
-            "F1",
-            f1_scores,
-            f1_image_path,
-            f1_summary_path,
-        ),
-        (
-            "ppv",
-            "Valore predittivo positivo (PPV)",
-            ppv_scores,
-            ppv_image_path,
-            ppv_summary_path,
-        ),
-    ):
-        summaries = _summarize_scores(values, evaluation_counts)
-        _write_summary_csv(
-            summary_path,
-            configurations,
-            scenarios,
-            summaries,
-            evaluation_name,
-            metric_key,
-        )
-        _write_metric_heatmap(
-            image_path,
-            configurations,
-            scenarios,
-            summaries,
-            evaluation_name,
-            metric_label,
-        )
-
-    return (
-        f1_image_path,
-        ppv_image_path,
+    summaries = _summarize_scores(f1_scores, evaluation_counts)
+    _write_summary_csv(
         f1_summary_path,
-        ppv_summary_path,
+        configurations,
+        scenarios,
+        summaries,
+        evaluation_name,
+        "f1",
     )
+    _write_metric_heatmap(
+        f1_image_path,
+        configurations,
+        scenarios,
+        summaries,
+        evaluation_name,
+        "F1",
+    )
+    return f1_image_path, f1_summary_path
 
 
 def _write_summary_csv(
@@ -367,7 +334,7 @@ def _write_metric_heatmap(
 
 def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Crea heatmap dinamiche di F1 e PPV per scenario e configurazione."
+        description="Crea la heatmap dinamica di F1 per scenario e configurazione."
     )
     parser.add_argument("--database", type=Path, default=DEFAULT_DATABASE_PATH)
     parser.add_argument(
@@ -381,7 +348,7 @@ if __name__ == "__main__":
     arguments = parse_arguments()
     output_directory = arguments.output_directory or dataset_output_directory(arguments.database, "results", "figures") / "f1_heatmap"
     evaluation_name = arguments.evaluation_name or load_report_evaluation(arguments.database)["nome"]
-    f1_heatmap_path, ppv_heatmap_path, f1_summary_path, ppv_summary_path = (
+    f1_heatmap_path, f1_summary_path = (
         create_performance_heatmaps(
             arguments.database,
             output_directory,
@@ -389,6 +356,4 @@ if __name__ == "__main__":
         )
     )
     print(f"Heatmap F1 creata: {f1_heatmap_path}")
-    print(f"Heatmap PPV creata: {ppv_heatmap_path}")
     print(f"Riepilogo F1 creato: {f1_summary_path}")
-    print(f"Riepilogo PPV creato: {ppv_summary_path}")

@@ -39,7 +39,7 @@ from eda_benchmark.evaluation.tool_evaluation.export_evaluations_excel import ( 
     export_evaluations_excel,
 )
 from eda_benchmark.evaluation.tool_evaluation.generate_excel_reports import (  # noqa: E402
-    REPORT_FILES, generate_excel_reports,
+    REPORT_FILES, generate_excel_reports, generate_peak_amplitude_report,
 )
 from eda_benchmark.evaluation.matching_evaluation.run_matching_evaluation import (  # noqa: E402
     apply_evaluation_configuration,
@@ -576,8 +576,8 @@ class DatabaseEvaluationTest(unittest.TestCase):
         with patch("eda_benchmark.utils.paths.PROJECT_ROOT", root), patch.object(sys,"argv",[str(script),"--database",str(self.database_path)]),contextlib.redirect_stdout(io.StringIO()):
             runpy.run_path(str(script),run_name="__main__")
         output=root/"results/figures"/self.database_path.parent.name/"f1_heatmap"
-        self.assertEqual(len(list(output.glob("*.png"))),2)
-        self.assertEqual(len(list(output.glob("*.csv"))),2)
+        self.assertEqual({p.name for p in output.iterdir()},
+                         {"f1_score_heatmap.png", "f1_score_summary.csv"})
         self.assertEqual(self.database_path.read_bytes(),original)
 
     def test_exports_exactly_two_views_with_original_values_and_types(self) -> None:
@@ -618,10 +618,10 @@ class DatabaseEvaluationTest(unittest.TestCase):
             paths = generate_excel_reports(self.database_path, output)
         self.assertEqual([p.name for p in paths], list(REPORT_FILES))
         figures = figures_root / "results/figures" / self.database_path.parent.name
-        self.assertEqual(len(list(figures.rglob("*.png"))), 9)
+        self.assertEqual(len(list(figures.rglob("*.png"))), 8)
         self.assertFalse((output / "grafici").exists())
         self.assertEqual(self.database_path.read_bytes(), original)
-        expected_images = {"Heatmap_EDA.xlsx": 2, "Tabelle_Bland_Altman.xlsx": 3,
+        expected_images = {"Heatmap_EDA.xlsx": 1, "Tabelle_Bland_Altman.xlsx": 3,
                            "Bland_Altman_Tempi.xlsx": 2, "Bland_Altman_Ampiezze.xlsx": 2}
         for path in paths:
             workbook = load_workbook(path)
@@ -632,6 +632,8 @@ class DatabaseEvaluationTest(unittest.TestCase):
                     self.assertIn("Legenda formule", workbook.sheetnames)
                     self.assertIn("PROVA_0_5S", workbook["Legenda formule"]["B3"].value)
                 self.assertEqual(sum(len(s._images) for s in workbook), expected_images.get(path.name, 0))
+                if path.name == "Heatmap_EDA.xlsx":
+                    self.assertEqual(workbook.sheetnames, ["F1", "Legenda formule"])
                 if path.name == "Riepilogo_confronto_tool.xlsx":
                     data = list(workbook["Riepilogo"].values)
                     # F1 medio = media dei quattro F1 per segnale, come nella heatmap.
@@ -658,6 +660,47 @@ class DatabaseEvaluationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "--evaluation-name"):
             load_report_evaluation(self.database_path)
         self.assertEqual(load_report_evaluation(self.database_path, "ALTRA")["nome"], "ALTRA")
+
+    def test_peak_tables_align_signals_and_keep_undefined_metrics_blank(self) -> None:
+        self._add_second_signal_in_each_scenario()
+        run_matching_evaluation(self.database_path)
+        original = self.database_path.read_bytes()
+        output = self.database_path.parent / "tables"
+        path = generate_peak_amplitude_report(self.database_path, output)
+        with contextlib.closing(self.connect()) as connection:
+            expected = connection.execute("SELECT * FROM vista_metriche_valutazione ORDER BY id_segnale").fetchall()
+            self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
+        workbook = load_workbook(path)
+        try:
+            self.assertEqual(workbook.sheetnames, ["Rilevamento picchi", "Errore picchi",
+                                                   "Errore ampiezze", "Dati", "Legenda formule"])
+            source = list(workbook["Dati"].values)
+            fields = {name: i for i, name in enumerate(source[0])}
+            self.assertEqual(len(source) - 1, len(expected))
+            by_key = {r[0]: r for r in source[1:]}
+            for name, metrics in (("Rilevamento picchi", ("f1_score", "precisione", "recall")),
+                                  ("Errore picchi", ("mae_picco_s", "rmse_picco_s", "bias_picco_s")),
+                                  ("Errore ampiezze", ("mae_ampiezza_us", "rmse_ampiezza_us", "bias_ampiezza_us"))):
+                sheet = workbook[name]
+                self.assertEqual(sheet.freeze_panes, "C7")
+                self.assertEqual([sheet.cell(r, 2).value for r in range(7, 11)], [1, 2, 3, 4])
+                self.assertEqual(sheet["B11"].value, "Media")
+                self.assertEqual(sheet["C11"].value, '=IF(COUNT(C7:C10)=0,"",AVERAGE(C7:C10))')
+                for i, metric in enumerate(metrics, 3):
+                    letter = workbook["Dati"].cell(1, fields[metric] + 1).column_letter
+                    for row in range(7, 11):
+                        formula = sheet.cell(row, i).value
+                        self.assertIn(f"'Dati'!${letter}$2:${letter}$5", formula)
+                        self.assertIn(f'MATCH($B{row}&"_1",', formula)
+                        self.assertTrue(formula.startswith("=IF(COUNT(INDEX("))
+                        self.assertIn(')=0,"",INDEX(', formula)
+            self.assertEqual(by_key["1_1"][fields["f1_score"]], 0.8)
+        finally:
+            workbook.close()
+        self.assertEqual(self.database_path.read_bytes(), original)
+        self.assertEqual(list(output.iterdir()), [path])
+        with self.assertRaises(FileExistsError):
+            generate_peak_amplitude_report(self.database_path, output)
 
     def test_export_rejects_database_as_output_without_changing_it(self) -> None:
         run_matching_evaluation(self.database_path)

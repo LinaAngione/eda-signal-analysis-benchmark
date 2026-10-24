@@ -787,6 +787,27 @@ def save_evaluation_configuration(
 EVALUATION_VIEWS = ("vista_confronto_eventi", "vista_metriche_valutazione")
 
 
+def load_execution_times(database_path: Path) -> list[DatabaseRow]:
+    """Una riga per esecuzione, anche senza matching o non completata."""
+    with open_database(database_path, read_only=True) as connection:
+        connection.row_factory = sqlite3.Row
+        return connection.execute("""
+            SELECT e.id_esecuzione_tool, e.id_segnale, ce.codice_scenario,
+                   t.nome AS nome_tool, ct.id_config_tool,
+                   ct.nome_configurazione, ct.versione_tool, ct.algoritmo,
+                   ct.frequenza_campionamento_hz, e.numero_ripetizione,
+                   e.tempo_esecuzione_ms, e.stato, e.data_inizio, e.data_fine,
+                   e.percorso_output, e.messaggio_errore
+            FROM esecuzione_tool AS e
+            JOIN configurazione_tool AS ct USING (id_config_tool)
+            JOIN tool_eda AS t USING (id_tool)
+            JOIN segnale_eda AS s USING (id_segnale)
+            JOIN generazione AS g USING (id_generazione)
+            JOIN configurazione_edart AS ce USING (id_config_edart)
+            ORDER BY ct.id_config_tool, e.id_segnale, e.numero_ripetizione
+            """).fetchall()
+
+
 def load_evaluation_views(database_path: Path) -> dict[str, tuple[tuple[str, ...], list[tuple]]]:
     """Esporta tutte le colonne delle due viste da uno stesso snapshot."""
     with open_database(database_path, read_only=True) as connection:

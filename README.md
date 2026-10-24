@@ -220,6 +220,25 @@ e le unita' sono documentate nella nota della prima intestazione di ogni scheda.
 Accetta `--database` e `--output`; protegge il file SQLite e richiede
 `--overwrite` per sostituire un Excel gia' presente.
 
+Per esportare i tempi di esecuzione gia' registrati dai tool:
+
+```powershell
+python src/eda_benchmark/evaluation/tool_evaluation/export_execution_times_excel.py --database data/generated/prova_0_7s/eda_dataset.sqlite3
+```
+
+Il file viene salvato in
+`outputs/reports/<dataset>/execution_times/Tempi_esecuzione.xlsx`.
+`Esecuzioni` contiene una riga per esecuzione con segnale, scenario, tool,
+configurazione, ripetizione, stato e tempo in millisecondi; non richiede il
+matching. `Riepilogo` mostra numero di esecuzioni, numero di tempi validi,
+media, mediana, minimo, massimo e deviazione standard campionaria dei soli
+tempi finiti delle esecuzioni completate. Le ripetizioni restano distinte.
+I gruppi sono separati per configurazione e `timing_scope` letto dal JSON
+collegato: se non disponibile, l'ambito non viene dedotto e i tempi possono
+non essere confrontabili. I tempi assenti restano celle vuote, gli zeri
+sono inclusi. Accetta `--output` e `--overwrite`; senza `--database` usa
+il prototipo. L'esportazione non avvia nuove esecuzioni dei tool.
+
 Per generare automaticamente tutti i report della prova a 0,7 s, dal terminale
 PowerShell nella cartella del progetto:
 
@@ -245,6 +264,22 @@ riguarda i report; l'export delle due viste resta completo. Accetta anche
 segnali per tool/scenario per i conteggi e due coppie valide per tempi/ampiezze,
 come gli script originali. Ogni report include `Legenda formule`; l'export
 delle viste conserva soltanto le due schede richieste.
+
+`Tabelle_picchi_ampiezze.xlsx` segue il modello del prototipo: una riga per
+segnale e, sotto ogni metrica, colonne separate per Ledalab TTP, Ledalab CDA e
+NeuroKit2. Le tre schede mostrano rilevamento (F1, precisione, recall), errori
+temporali (MAE, RMSE, bias in secondi) ed errori di ampiezza (MAE, RMSE, bias
+in µS). La riga `Media` calcola la media dei valori definiti per segnale/tool,
+con uguale peso per segnale; celle vuote e combinazioni non valutate sono
+escluse, mentre gli zeri validi sono inclusi. La scheda `Dati` conserva le
+metriche SQL, gli scenari e i conteggi originali. Eventuali configurazioni
+multiple dello stesso tool hanno colonne distinte.
+
+Per aggiornare soltanto queste tabelle, senza rigenerare gli altri report:
+
+```powershell
+python src/eda_benchmark/evaluation/tool_evaluation/generate_excel_reports.py --database data/generated/prova_0_7s/eda_dataset.sqlite3 --tables-only --overwrite
+```
 
 ## Bland-Altman dei conteggi SCR
 
@@ -318,9 +353,9 @@ I dati provengono da `load_matched_event_pairs()` e dalla vista canonica
 Senza `--measure` si generano conteggi, tempi e ampiezze; `both` seleziona
 conteggi e tempi. I grafici dei conteggi mantengono un punto per segnale.
 
-## Heatmap F1 e PPV per scenario e configurazione
+## Heatmap F1 per scenario e configurazione
 
-Per confrontare F1 e valore predittivo positivo (PPV, o precisione) dei tool
+Per confrontare F1 dei tool
 nei diversi scenari, eseguire:
 
 ```powershell
@@ -328,13 +363,12 @@ python src/eda_benchmark/evaluation/tool_evaluation/plot_f1_heatmap.py
 ```
 
 Lo script rilegge il database a ogni avvio e rileva automaticamente le
-configurazioni dei tool e gli scenari registrati. Genera una heatmap per F1 e
-una per PPV, entrambe basate sulla media dei valori per segnale. Le celle
-riportano il numero di valori definiti; per il PPV, quando non ci sono
-rilevazioni positive il valore non è definito e viene escluso dalla media.
-Ogni metrica ha un CSV riepilogativo con conteggi, media, mediana e deviazione
-standard. Configurazioni e scenari senza valutazioni restano visibili con celle
-vuote.
+configurazioni dei tool e gli scenari registrati. Genera solo la heatmap F1,
+basata sulla media dei valori per segnale. Le celle riportano il numero di
+valori definiti. Il CSV riepilogativo contiene conteggi, media, mediana e
+deviazione standard. Configurazioni e scenari senza valutazioni restano
+visibili con celle vuote. Anche il report `Heatmap_EDA.xlsx` include solo F1
+e la legenda delle formule.
 
 I file vengono salvati in `results/figures/<dataset>/f1_heatmap/`. Per scegliere un
 database, una cartella di output o una diversa configurazione di valutazione,
@@ -458,7 +492,7 @@ python src/eda_benchmark/evaluation/tool_evaluation/plot_violin.py
 python src/eda_benchmark/evaluation/tool_evaluation/plot_violin.py --database data/generated/230_segnali_seed_casuali/eda_dataset.sqlite3
 ```
 
-Salva `violin_metriche.png` e `.svg` in `results/figures/<dataset>/violin`:
+Salva `violin_metriche.png` in `results/figures/<dataset>/violin`:
 F1, precisione, recall e MAE di ampiezza, una misura per segnale e configurazione,
 su tutti gli scenari. Legge le metriche SQL in sola lettura, esclude i valori
 non definiti e indica mediana, quartili e numerosita'. Il MAE riguarda solo

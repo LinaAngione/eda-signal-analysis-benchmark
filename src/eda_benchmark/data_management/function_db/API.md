@@ -353,6 +353,15 @@ Seleziona una configurazione con valutazioni salvate. Restituisce una
 Senza nome serve esattamente una configurazione; nessuna o piu' di una
 generano `ValueError`. Con nome seleziona soltanto quella configurazione.
 
+### `load_execution_times(database_path)`
+
+Legge tutte le esecuzioni dei tool in sola lettura, senza dipendere dalle
+valutazioni o dal matching. Restituisce `list[DatabaseRow]`, ordinata per
+configurazione, segnale e ripetizione, con identificativi, scenario, nome tool,
+configurazione, versione, algoritmo, frequenza, ripetizione, tempo in ms,
+stato, date, percorso del risultato e messaggio di errore. Le esecuzioni
+fallite e in corso sono incluse; i tempi NULL restano `None`.
+
 ### `load_evaluations(database_path)`
 
 - **Descrizione:** legge le metriche per tutte le valutazioni disponibili,
@@ -431,8 +440,8 @@ records = [dict(row) for row in evaluations]
 
 ### `load_performance_metrics(database_path, evaluation_name)`
 
-- **Descrizione:** legge i dati necessari alle heatmap F1 e PPV da un unico
-  snapshot del database.
+- **Descrizione:** legge configurazioni, scenari e metriche da un unico
+  snapshot del database; la heatmap usa solo F1.
 - **Parametri:** `database_path: Path`; `evaluation_name: str`.
 - **Valore restituito:** `(configurations, scenarios, metric_rows)`, tre liste
   di `DatabaseRow`:
