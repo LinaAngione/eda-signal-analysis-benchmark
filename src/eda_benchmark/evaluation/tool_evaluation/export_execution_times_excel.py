@@ -24,6 +24,12 @@ from eda_benchmark.evaluation.tool_evaluation.export_evaluations_excel import ( 
     add_table, check_output, report_directory, save_workbook,
 )
 
+EXECUTION_COLUMNS = (
+    "id_esecuzione_tool", "id_segnale", "codice_scenario", "nome_tool",
+    "algoritmo", "frequenza_campionamento_hz", "tempo_esecuzione_ms",
+    "data_inizio", "data_fine",
+)
+
 
 def _timing_scope(result_path: str | None) -> str:
     """Legge l'ambito dichiarato nel JSON senza dedurlo dal nome del tool."""
@@ -82,9 +88,8 @@ def export_execution_times_excel(
         "Media (ms)", "Mediana (ms)", "Minimo (ms)", "Massimo (ms)",
         "DS campionaria (ms)",
     ), summaries)
-    columns = tuple(rows[0])
-    add_table(workbook, "Esecuzioni", columns,
-              (tuple(row[column] for column in columns) for row in rows))
+    add_table(workbook, "Esecuzioni", EXECUTION_COLUMNS,
+              (tuple(row[column] for column in EXECUTION_COLUMNS) for row in rows))
     summary["A1"].comment = Comment(
         f"Fonte: {database_path}\n"
         "Tempi originali da esecuzione_tool.tempo_esecuzione_ms, in millisecondi. "
@@ -98,6 +103,22 @@ def export_execution_times_excel(
         "tra loro o con quelli della sola elaborazione.",
         "EDA benchmark",
     )
+    legend = add_table(workbook, "Legenda formule", ("Campo", "Formula e interpretazione"), (
+        ("Fonte", str(database_path)),
+        ("Popolazione", "Una riga per esecuzione. Gruppi per configurazione e timing_scope, su tutti gli scenari. Ogni ripetizione ha lo stesso peso."),
+        ("Tempo t_i", "tempo_esecuzione_ms registrato nel database, in millisecondi (ms). Non viene ricalcolato dalla differenza delle date."),
+        ("N esecuzioni", "Numero totale di esecuzioni nel gruppo, comprese fallite e in corso."),
+        ("N tempi validi completati", "n = numero di esecuzioni COMPLETATA con tempo finito e non mancante. Gli zeri sono inclusi."),
+        ("Media (ms)", "m = somma(t_i) / n. Non definita per n = 0."),
+        ("Mediana (ms)", "Valore centrale dei tempi ordinati; per n pari, media dei due valori centrali. Non definita per n = 0."),
+        ("Minimo e massimo (ms)", "Minimo e massimo dei tempi validi completati nel gruppo. Non definiti per n = 0."),
+        ("DS campionaria (ms)", "sqrt(somma((t_i - m)^2) / (n - 1)). Divisore n - 1; non definita per n < 2."),
+        ("Valori non definiti", "Celle vuote; non sostituiti con zero. Le statistiche sono calcolate in Python al momento dell'esportazione."),
+        ("timing_scope", "Ambito dichiarato nel JSON collegato: signal_processing_only = sola elaborazione del segnale. Gli ambiti diversi sono riepilogati separatamente."),
+        ("non_disponibile", "JSON assente, illeggibile o senza timing_scope. L'ambito non viene dedotto: questi tempi possono non essere confrontabili tra loro o con la sola elaborazione."),
+    ))
+    legend.column_dimensions["A"].width = 32
+    legend.column_dimensions["B"].width = 110
     save_workbook(workbook, database_path, output_path, overwrite)
     return output_path
 

@@ -228,9 +228,9 @@ python src/eda_benchmark/evaluation/tool_evaluation/export_execution_times_excel
 
 Il file viene salvato in
 `outputs/reports/<dataset>/execution_times/Tempi_esecuzione.xlsx`.
-`Esecuzioni` contiene una riga per esecuzione con segnale, scenario, tool,
-configurazione, ripetizione, stato e tempo in millisecondi; non richiede il
-matching. `Riepilogo` mostra numero di esecuzioni, numero di tempi validi,
+`Esecuzioni` contiene una riga per esecuzione con identificativo, segnale,
+scenario, tool, algoritmo, frequenza di campionamento, tempo in millisecondi
+e date di inizio e fine; non richiede il matching. `Riepilogo` mostra numero di esecuzioni, numero di tempi validi,
 media, mediana, minimo, massimo e deviazione standard campionaria dei soli
 tempi finiti delle esecuzioni completate. Le ripetizioni restano distinte.
 I gruppi sono separati per configurazione e `timing_scope` letto dal JSON

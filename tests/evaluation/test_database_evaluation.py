@@ -38,6 +38,9 @@ from eda_benchmark.evaluation.matching_evaluation.LiuHaralick_event_matching imp
 from eda_benchmark.evaluation.tool_evaluation.export_evaluations_excel import (  # noqa: E402
     export_evaluations_excel,
 )
+from eda_benchmark.evaluation.tool_evaluation.export_execution_times_excel import (  # noqa: E402
+    export_execution_times_excel,
+)
 from eda_benchmark.evaluation.tool_evaluation.generate_excel_reports import (  # noqa: E402
     REPORT_FILES, generate_excel_reports, generate_peak_amplitude_report,
 )
@@ -156,6 +159,72 @@ class DatabaseEvaluationTest(unittest.TestCase):
                     (execution_id, 3, 90, 0.2),
                 ],
             )
+
+    def test_execution_times_export_without_matching_preserves_repetitions_and_nulls(self):
+        result = self.database_path.parent / "result.json"
+        result.write_text('{"tool":{"pipeline":{"timing_scope":"signal_processing_only"}}}',
+                          encoding="utf-8")
+        with contextlib.closing(self.connect()) as connection, connection:
+            connection.execute("UPDATE esecuzione_tool SET percorso_output = ?", (str(result),))
+            connection.execute("""
+                INSERT INTO esecuzione_tool (
+                    id_segnale, id_config_tool, numero_ripetizione, data_inizio,
+                    data_fine, tempo_esecuzione_ms, stato, percorso_output
+                ) SELECT id_segnale, id_config_tool, 2, data_inizio, data_fine,
+                         0, stato, percorso_output FROM esecuzione_tool
+                """)
+            connection.execute("""
+                INSERT INTO esecuzione_tool (
+                    id_segnale, id_config_tool, numero_ripetizione, data_inizio,
+                    data_fine, stato, messaggio_errore
+                ) SELECT id_segnale, id_config_tool, 3, data_inizio, data_fine,
+                         'FALLITA', 'errore test' FROM esecuzione_tool LIMIT 1
+                """)
+            connection.execute("""
+                INSERT INTO esecuzione_tool (
+                    id_segnale, id_config_tool, numero_ripetizione, data_inizio, stato
+                ) SELECT id_segnale, id_config_tool, 4, data_inizio, 'IN_CORSO'
+                  FROM esecuzione_tool LIMIT 1
+                """)
+        before = self.database_path.read_bytes()
+        with patch("eda_benchmark.evaluation.tool_evaluation.export_execution_times_excel.report_directory",
+                   return_value=self.database_path.parent):
+            output = export_execution_times_excel(self.database_path)
+        self.assertEqual(output, self.database_path.parent / "execution_times" / "Tempi_esecuzione.xlsx")
+        self.assertEqual(self.database_path.read_bytes(), before)
+        workbook = load_workbook(output, data_only=True)
+        try:
+            detail = list(workbook["Esecuzioni"].values)
+            self.assertEqual(detail[0], (
+                "id_esecuzione_tool", "id_segnale", "codice_scenario", "nome_tool",
+                "algoritmo", "frequenza_campionamento_hz", "tempo_esecuzione_ms",
+                "data_inizio", "data_fine",
+            ))
+            rows = [dict(zip(detail[0], row)) for row in detail[1:]]
+            self.assertEqual(len(rows), 4)
+            self.assertEqual([r["tempo_esecuzione_ms"] for r in rows], [10, 0, None, None])
+            summary = list(workbook["Riepilogo"].values)
+            groups = {row[5]: row for row in summary[1:]}
+            self.assertEqual(groups["signal_processing_only"][6:12], (2, 2, 5, 5, 0, 10))
+            self.assertAlmostEqual(groups["signal_processing_only"][12], 50 ** 0.5)
+            self.assertEqual(groups["non_disponibile"][6:9], (2, 0, None))
+        finally:
+            workbook.close()
+        with contextlib.closing(self.connect()) as connection:
+            self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
+        with self.assertRaises(FileExistsError):
+            export_execution_times_excel(self.database_path, output)
+        export_execution_times_excel(self.database_path, output, overwrite=True)
+        with self.assertRaises(ValueError):
+            export_execution_times_excel(self.database_path, self.database_path, overwrite=True)
+
+    def test_execution_times_empty_database_does_not_create_excel(self):
+        with contextlib.closing(self.connect()) as connection, connection:
+            connection.execute("DELETE FROM esecuzione_tool")
+        output = self.database_path.parent / "empty.xlsx"
+        with self.assertRaisesRegex(ValueError, "Nessuna esecuzione"):
+            export_execution_times_excel(self.database_path, output)
+        self.assertFalse(output.exists())
 
     def test_registers_and_applies_configuration_idempotently(self) -> None:
         config_id, created, summary = run_matching_evaluation(self.database_path)
