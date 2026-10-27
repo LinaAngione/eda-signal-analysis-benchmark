@@ -18,73 +18,73 @@ from eda_benchmark.data_management.function_db.function_db import (  # noqa: E40
 
 
 SCHEMA_SQL = """
-CREATE TABLE IF NOT EXISTS configurazione_edart (
-    id_config_edart INTEGER PRIMARY KEY,
-    codice_scenario TEXT NOT NULL UNIQUE,
-    descrizione TEXT NOT NULL,
-    numero_segnali_previsti INTEGER NOT NULL CHECK (numero_segnali_previsti > 0),
+CREATE TABLE IF NOT EXISTS edart_configuration (
+    edart_configuration_id INTEGER PRIMARY KEY,
+    scenario_code TEXT NOT NULL UNIQUE,
+    description TEXT NOT NULL,
+    planned_signal_count INTEGER NOT NULL CHECK (planned_signal_count > 0),
     lambda_scr_s REAL NOT NULL CHECK (lambda_scr_s > 0),
     lambda_art_s REAL CHECK (lambda_art_s IS NULL OR lambda_art_s > 0),
-    snr_target_db REAL,
-    durata_s REAL NOT NULL CHECK (durata_s > 0),
-    frequenza_campionamento_hz REAL NOT NULL
-        CHECK (frequenza_campionamento_hz > 0)
+    target_snr_db REAL,
+    duration_s REAL NOT NULL CHECK (duration_s > 0),
+    sampling_rate_hz REAL NOT NULL
+        CHECK (sampling_rate_hz > 0)
 );
 
-CREATE TABLE IF NOT EXISTS generazione (
-    id_generazione INTEGER PRIMARY KEY,
-    id_config_edart INTEGER NOT NULL,
-    indice_generazione INTEGER NOT NULL CHECK (indice_generazione > 0),
+CREATE TABLE IF NOT EXISTS generation (
+    generation_id INTEGER PRIMARY KEY,
+    edart_configuration_id INTEGER NOT NULL,
+    generation_index INTEGER NOT NULL CHECK (generation_index > 0),
     seed INTEGER NOT NULL,
-    data_generazione TEXT NOT NULL,
-    snr_effettivo_db REAL,
-    numero_scr_effettivo INTEGER,
-    numero_artefatti_effettivo INTEGER,
-    stato TEXT NOT NULL CHECK (stato IN ('IN_CORSO', 'COMPLETATA', 'FALLITA')),
-    messaggio_errore TEXT,
-    FOREIGN KEY (id_config_edart)
-        REFERENCES configurazione_edart (id_config_edart)
+    generated_at TEXT NOT NULL,
+    effective_snr_db REAL,
+    actual_scr_count INTEGER,
+    actual_artifact_count INTEGER,
+    status TEXT NOT NULL CHECK (status IN ('IN_PROGRESS', 'COMPLETED', 'FAILED')),
+    error_message TEXT,
+    FOREIGN KEY (edart_configuration_id)
+        REFERENCES edart_configuration (edart_configuration_id)
         ON UPDATE CASCADE ON DELETE RESTRICT,
-    UNIQUE (id_config_edart, indice_generazione),
+    UNIQUE (edart_configuration_id, generation_index),
     UNIQUE (seed),
-    CHECK (stato <> 'FALLITA' OR messaggio_errore IS NOT NULL)
+    CHECK (status <> 'FAILED' OR error_message IS NOT NULL)
 );
 
-CREATE TABLE IF NOT EXISTS segnale_eda (
-    id_segnale INTEGER PRIMARY KEY,
-    id_generazione INTEGER NOT NULL UNIQUE,
-    numero_campioni INTEGER NOT NULL CHECK (numero_campioni > 0),
-    formato_dati TEXT NOT NULL CHECK (length(trim(formato_dati)) > 0),
-    percorso_file TEXT NOT NULL UNIQUE CHECK (length(trim(percorso_file)) > 0),
-    percorso_immagine TEXT
-        CHECK (percorso_immagine IS NULL OR length(trim(percorso_immagine)) > 0),
-    FOREIGN KEY (id_generazione)
-        REFERENCES generazione (id_generazione)
+CREATE TABLE IF NOT EXISTS eda_signal (
+    signal_id INTEGER PRIMARY KEY,
+    generation_id INTEGER NOT NULL UNIQUE,
+    sample_count INTEGER NOT NULL CHECK (sample_count > 0),
+    data_format TEXT NOT NULL CHECK (length(trim(data_format)) > 0),
+    file_path TEXT NOT NULL UNIQUE CHECK (length(trim(file_path)) > 0),
+    image_path TEXT
+        CHECK (image_path IS NULL OR length(trim(image_path)) > 0),
+    FOREIGN KEY (generation_id)
+        REFERENCES generation (generation_id)
         ON UPDATE CASCADE ON DELETE CASCADE
 );
 
-CREATE TABLE IF NOT EXISTS evento_scr_gt (
-    id_evento_gt INTEGER PRIMARY KEY,
-    id_segnale INTEGER NOT NULL,
-    numero_evento INTEGER NOT NULL CHECK (numero_evento > 0),
+CREATE TABLE IF NOT EXISTS ground_truth_scr_event (
+    ground_truth_event_id INTEGER PRIMARY KEY,
+    signal_id INTEGER NOT NULL,
+    event_number INTEGER NOT NULL CHECK (event_number > 0),
     driver_sample INTEGER NOT NULL CHECK (driver_sample >= 0),
     onset_sample_gt INTEGER NOT NULL CHECK (onset_sample_gt = driver_sample),
     peak_sample_gt INTEGER NOT NULL CHECK (peak_sample_gt > onset_sample_gt),
     amplitude_gt_us REAL NOT NULL CHECK (amplitude_gt_us > 0),
-    FOREIGN KEY (id_segnale)
-        REFERENCES segnale_eda (id_segnale)
+    FOREIGN KEY (signal_id)
+        REFERENCES eda_signal (signal_id)
         ON UPDATE CASCADE ON DELETE CASCADE,
-    UNIQUE (id_segnale, numero_evento),
-    UNIQUE (id_segnale, driver_sample)
+    UNIQUE (signal_id, event_number),
+    UNIQUE (signal_id, driver_sample)
 );
 
-CREATE INDEX IF NOT EXISTS idx_generazione_configurazione
-    ON generazione (id_config_edart);
-CREATE INDEX IF NOT EXISTS idx_evento_segnale
-    ON evento_scr_gt (id_segnale);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_segnale_percorso_immagine
-    ON segnale_eda (percorso_immagine)
-    WHERE percorso_immagine IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_generation_configuration
+    ON generation (edart_configuration_id);
+CREATE INDEX IF NOT EXISTS idx_ground_truth_event_signal
+    ON ground_truth_scr_event (signal_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_signal_image_path
+    ON eda_signal (image_path)
+    WHERE image_path IS NOT NULL;
 """
 
 

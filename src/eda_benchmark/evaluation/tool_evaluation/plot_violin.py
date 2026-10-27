@@ -21,31 +21,31 @@ from eda_benchmark.utils.paths import dataset_output_directory
 
 METRICS = (
     ("f1_score", "F1 score"),
-    ("precisione", "Precisione"),
+    ("precision", "Precisione"),
     ("recall", "Recall"),
-    ("mae_ampiezza_us", "MAE di ampiezza (µS)"),
+    ("amplitude_mae_us", "MAE di ampiezza (µS)"),
 )
 
 
 def create_violin_plots(database, output_directory, evaluation_name=None):
     """Legge le metriche SQL; esclude NULL senza sostituirli con zero."""
     evaluation = load_report_evaluation(database, evaluation_name)
-    configurations, _, _ = load_performance_metrics(database, evaluation["nome"])
+    configurations, _, _ = load_performance_metrics(database, evaluation["name"])
     rows = [r for r in load_evaluations(database)
-            if r["id_config_valutazione"] == evaluation["id_config_valutazione"]]
-    keys = [(r["id_config_tool"], r["id_segnale"]) for r in rows]
+            if r["evaluation_configuration_id"] == evaluation["evaluation_configuration_id"]]
+    keys = [(r["tool_configuration_id"], r["signal_id"]) for r in rows]
     if len(keys) != len(set(keys)):
         raise ValueError("Sono presenti più valutazioni dello stesso segnale/tool.")
     configurations = [c for c in configurations
-                      if any(r["id_config_tool"] == c["id_config_tool"] for r in rows)]
-    configurations.sort(key=lambda c: c["id_config_tool"])
-    labels = [f'{c["nome_tool"]}\n{textwrap.fill(c["algoritmo"], 22)}\nconfig. {c["id_config_tool"]}'
+                      if any(r["tool_configuration_id"] == c["tool_configuration_id"] for r in rows)]
+    configurations.sort(key=lambda c: c["tool_configuration_id"])
+    labels = [f'{c["tool_name"]}\n{textwrap.fill(c["algorithm"], 22)}\nconfig. {c["tool_configuration_id"]}'
               for c in configurations]
     colors = plt.get_cmap("tab10")
     fig, axes = plt.subplots(2, 2, figsize=(12, 9))
     for ax, (column, title) in zip(axes.flat, METRICS):
         for i, config in enumerate(configurations, 1):
-            group = [r for r in rows if r["id_config_tool"] == config["id_config_tool"]]
+            group = [r for r in rows if r["tool_configuration_id"] == config["tool_configuration_id"]]
             values = np.array([r[column] for r in group if r[column] is not None])
             values = values[np.isfinite(values)]
             color = colors((i - 1) % 10)
@@ -63,13 +63,13 @@ def create_violin_plots(database, output_directory, evaluation_name=None):
         ax.set_xticks(range(1, len(labels) + 1), labels, fontsize=8)
         ax.set_xlim(0.5, len(labels) + 0.5)
         ax.set_title(title, pad=25)
-        ax.set_ylabel("µS" if column == "mae_ampiezza_us" else "Punteggio")
-        if column == "mae_ampiezza_us":
+        ax.set_ylabel("µS" if column == "amplitude_mae_us" else "Punteggio")
+        if column == "amplitude_mae_us":
             ax.set_ylim(bottom=0)
         else:
             ax.set_ylim(-0.03, 1.03)
         ax.grid(axis="y", alpha=0.2)
-    fig.suptitle(f"Metriche per segnale · {database.resolve().parent.name}\n{evaluation['nome']}")
+    fig.suptitle(f"Metriche per segnale · {database.resolve().parent.name}\n{evaluation['name']}")
     fig.text(0.5, 0.02, "Punto: mediana · Barra: quartili · n: valori definiti / valutazioni\n"
              "Tutti gli scenari aggregati; MAE sulle coppie abbinate, con ampiezze native dei tool.",
              ha="center", fontsize=9)

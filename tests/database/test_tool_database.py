@@ -55,48 +55,48 @@ class ToolDatabaseTest(unittest.TestCase):
         with contextlib.closing(self.connect()) as connection, connection:
             connection.execute(
                 """
-                INSERT INTO configurazione_edart (
-                    id_config_edart, codice_scenario, descrizione,
-                    numero_segnali_previsti, lambda_scr_s, durata_s,
-                    frequenza_campionamento_hz
+                INSERT INTO edart_configuration (
+                    edart_configuration_id, scenario_code, description,
+                    planned_signal_count, lambda_scr_s, duration_s,
+                    sampling_rate_hz
                 ) VALUES (1, 'TEST', 'Scenario di test', 1, 10, 120, 32)
                 """
             )
             connection.execute(
                 """
-                INSERT INTO generazione (
-                    id_generazione, id_config_edart, indice_generazione, seed,
-                    data_generazione, numero_scr_effettivo,
-                    numero_artefatti_effettivo, stato
+                INSERT INTO generation (
+                    generation_id, edart_configuration_id, generation_index, seed,
+                    generated_at, actual_scr_count,
+                    actual_artifact_count, status
                 ) VALUES (1, 1, 1, 1234, '2026-09-04T12:00:00', 1, 0,
-                          'COMPLETATA')
+                          'COMPLETED')
                 """
             )
             connection.execute(
                 """
-                INSERT INTO segnale_eda (
-                    id_segnale, id_generazione, numero_campioni,
-                    formato_dati, percorso_file
+                INSERT INTO eda_signal (
+                    signal_id, generation_id, sample_count,
+                    data_format, file_path
                 ) VALUES (1, 1, 100, 'NPZ', 'signals/test.npz')
                 """
             )
             connection.execute(
                 """
-                INSERT INTO evento_scr_gt (
-                    id_evento_gt, id_segnale, numero_evento, driver_sample,
+                INSERT INTO ground_truth_scr_event (
+                    ground_truth_event_id, signal_id, event_number, driver_sample,
                     onset_sample_gt, peak_sample_gt, amplitude_gt_us
                 ) VALUES (1, 1, 1, 10, 10, 20, 0.5)
                 """
             )
             tool_id = connection.execute(
-                "SELECT id_tool FROM tool_eda WHERE codice_tool = 'NEUROKIT2'"
+                "SELECT tool_id FROM eda_tool WHERE tool_code = 'NEUROKIT2'"
             ).fetchone()[0]
             config_id = connection.execute(
                 """
-                INSERT INTO configurazione_tool (
-                    id_tool, nome_configurazione, versione_tool, algoritmo,
-                    frequenza_campionamento_hz, campo_picco, campo_ampiezza,
-                    parametri_json, ambiente_json
+                INSERT INTO tool_configuration (
+                    tool_id, configuration_name, tool_version, algorithm,
+                    sampling_rate_hz, peak_field, amplitude_field,
+                    parameters_json, environment_json
                 ) VALUES (?, 'default-test', 'test', 'neurokit', 32,
                           'SCR_Peaks', 'SCR_Amplitude',
                           '{"amplitude_min": 0.1}', '{"python": "test"}')
@@ -105,49 +105,49 @@ class ToolDatabaseTest(unittest.TestCase):
             ).lastrowid
             execution_id = connection.execute(
                 """
-                INSERT INTO esecuzione_tool (
-                    id_segnale, id_config_tool, data_inizio, data_fine,
-                    tempo_esecuzione_ms, stato
+                INSERT INTO tool_execution (
+                    signal_id, tool_configuration_id, started_at, finished_at,
+                    execution_time_ms, status
                 ) VALUES (1, ?, '2026-09-04T12:01:00',
-                          '2026-09-04T12:01:01', 10, 'COMPLETATA')
+                          '2026-09-04T12:01:01', 10, 'COMPLETED')
                 """,
                 (config_id,),
             ).lastrowid
             matched_event_id = connection.execute(
                 """
-                INSERT INTO evento_scr_tool (
-                    id_esecuzione_tool, numero_evento, peak_sample, amplitude_us
+                INSERT INTO detected_scr_event (
+                    execution_id, event_number, peak_sample, amplitude_us
                 ) VALUES (?, 1, 21, 0.6)
                 """,
                 (execution_id,),
             ).lastrowid
             connection.execute(
                 """
-                INSERT INTO evento_scr_tool (
-                    id_esecuzione_tool, numero_evento, peak_sample, amplitude_us
+                INSERT INTO detected_scr_event (
+                    execution_id, event_number, peak_sample, amplitude_us
                 ) VALUES (?, 2, 50, 0.3)
                 """,
                 (execution_id,),
             )
             evaluation_config_id = connection.execute(
                 """
-                INSERT INTO configurazione_valutazione (
-                    nome, tolleranza_picco_s, strategia_matching
+                INSERT INTO evaluation_configuration (
+                    name, peak_tolerance_s, matching_strategy
                 ) VALUES ('test-500-ms', 0.5, 'MINIMA_DISTANZA_UNO_A_UNO')
                 """
             ).lastrowid
             evaluation_id = connection.execute(
                 """
-                INSERT INTO valutazione_esecuzione (
-                    id_esecuzione_tool, id_config_valutazione
+                INSERT INTO execution_evaluation (
+                    execution_id, evaluation_configuration_id
                 ) VALUES (?, ?)
                 """,
                 (execution_id, evaluation_config_id),
             ).lastrowid
             connection.execute(
                 """
-                INSERT INTO abbinamento_evento (
-                    id_valutazione, id_evento_gt, id_evento_tool
+                INSERT INTO event_match (
+                    evaluation_id, ground_truth_event_id, detected_event_id
                 ) VALUES (?, 1, ?)
                 """,
                 (evaluation_id, matched_event_id),
@@ -160,14 +160,14 @@ class ToolDatabaseTest(unittest.TestCase):
 
         with contextlib.closing(self.connect()) as connection, connection:
             tools = connection.execute(
-                "SELECT codice_tool FROM tool_eda ORDER BY codice_tool"
+                "SELECT tool_code FROM eda_tool ORDER BY tool_code"
             ).fetchall()
             base_tables = connection.execute(
                 """
                 SELECT name FROM sqlite_master
                 WHERE type = 'table' AND name IN (
-                    'configurazione_edart', 'generazione',
-                    'segnale_eda', 'evento_scr_gt'
+                    'edart_configuration', 'generation',
+                    'eda_signal', 'ground_truth_scr_event'
                 )
                 """
             ).fetchall()
@@ -178,7 +178,7 @@ class ToolDatabaseTest(unittest.TestCase):
         with contextlib.closing(self.connect()) as connection, connection:
             columns = {
                 row[1]
-                for row in connection.execute("PRAGMA table_info(evento_scr_tool)")
+                for row in connection.execute("PRAGMA table_info(detected_scr_event)")
             }
         self.assertIn("peak_sample", columns)
         self.assertIn("amplitude_us", columns)
@@ -189,10 +189,10 @@ class ToolDatabaseTest(unittest.TestCase):
             columns = {
                 row[1]
                 for row in connection.execute(
-                    "PRAGMA table_info(configurazione_tool)"
+                    "PRAGMA table_info(tool_configuration)"
                 )
             }
-        self.assertIn("campo_ampiezza", columns)
+        self.assertIn("amplitude_field", columns)
         self.assertNotIn("definizione_ampiezza", columns)
 
     def test_views_derive_detection_and_error_metrics(self) -> None:
@@ -200,19 +200,19 @@ class ToolDatabaseTest(unittest.TestCase):
         with contextlib.closing(self.connect()) as connection, connection:
             event_comparison = connection.execute(
                 """
-                SELECT errore_picco_campioni, errore_picco_s,
-                       errore_ampiezza_us
-                FROM vista_confronto_eventi
+                SELECT peak_error_samples, peak_error_s,
+                       amplitude_error_us
+                FROM event_comparison_view
                 """
             ).fetchone()
             metrics = connection.execute(
                 """
-                SELECT id_config_tool,
-                       numero_eventi_gt, numero_eventi_tool, veri_positivi,
-                       falsi_positivi, falsi_negativi, precisione, richiamo,
-                       f1_score, bias_picco_s, mae_picco_s, rmse_picco_s,
-                       mae_ampiezza_us
-                FROM vista_metriche_valutazione
+                SELECT tool_configuration_id,
+                       ground_truth_event_count, detected_event_count, true_positives,
+                       false_positives, false_negatives, precision, recall,
+                       f1_score, peak_bias_s, peak_mae_s, peak_rmse_s,
+                       amplitude_mae_us
+                FROM evaluation_metrics_view
                 """
             ).fetchone()
 
@@ -235,8 +235,8 @@ class ToolDatabaseTest(unittest.TestCase):
             with self.assertRaises(sqlite3.IntegrityError):
                 connection.execute(
                     """
-                    INSERT INTO evento_scr_tool (
-                        id_esecuzione_tool, numero_evento,
+                    INSERT INTO detected_scr_event (
+                        execution_id, event_number,
                         peak_sample, amplitude_us
                     ) VALUES (?, 3, 100, 0.2)
                     """,
@@ -245,18 +245,18 @@ class ToolDatabaseTest(unittest.TestCase):
 
             distant_event_id = connection.execute(
                 """
-                SELECT id_evento_tool
-                FROM evento_scr_tool
-                WHERE id_esecuzione_tool = ? AND peak_sample = 50
+                SELECT detected_event_id
+                FROM detected_scr_event
+                WHERE execution_id = ? AND peak_sample = 50
                 """,
                 (execution_id,),
             ).fetchone()[0]
-            connection.execute("DELETE FROM abbinamento_evento")
+            connection.execute("DELETE FROM event_match")
             with self.assertRaises(sqlite3.IntegrityError):
                 connection.execute(
                     """
-                    INSERT INTO abbinamento_evento (
-                        id_valutazione, id_evento_gt, id_evento_tool
+                    INSERT INTO event_match (
+                        evaluation_id, ground_truth_event_id, detected_event_id
                     ) VALUES (?, 1, ?)
                     """,
                     (evaluation_id, distant_event_id),
@@ -282,16 +282,16 @@ class ToolDatabaseTest(unittest.TestCase):
         )
         with contextlib.closing(self.connect()) as connection:
             time_ms = connection.execute(
-                "SELECT tempo_esecuzione_ms FROM esecuzione_tool "
-                "WHERE id_esecuzione_tool = ?", (execution_id,)
+                "SELECT execution_time_ms FROM tool_execution "
+                "WHERE execution_id = ?", (execution_id,)
             ).fetchone()[0]
             events = connection.execute(
-                "SELECT COUNT(*) FROM evento_scr_tool "
-                "WHERE id_esecuzione_tool = ?", (execution_id,)
+                "SELECT COUNT(*) FROM detected_scr_event "
+                "WHERE execution_id = ?", (execution_id,)
             ).fetchone()[0]
             matches = connection.execute(
-                "SELECT id_abbinamento FROM abbinamento_evento "
-                "WHERE id_valutazione = ?", (evaluation_id,)
+                "SELECT match_id FROM event_match "
+                "WHERE evaluation_id = ?", (evaluation_id,)
             ).fetchall()
         self.assertEqual(time_ms, 12.5)
         self.assertEqual(events, 2)
@@ -310,8 +310,8 @@ class ToolDatabaseTest(unittest.TestCase):
             )
         with contextlib.closing(self.connect()) as connection:
             time_ms = connection.execute(
-                "SELECT tempo_esecuzione_ms FROM esecuzione_tool "
-                "WHERE id_esecuzione_tool = ?", (execution_id,)
+                "SELECT execution_time_ms FROM tool_execution "
+                "WHERE execution_id = ?", (execution_id,)
             ).fetchone()[0]
         self.assertEqual(time_ms, 10)
 
@@ -319,12 +319,12 @@ class ToolDatabaseTest(unittest.TestCase):
         execution_id, evaluation_id, match_id = self.insert_example()
         with contextlib.closing(self.connect()) as connection, connection:
             ledalab_id = connection.execute(
-                "SELECT id_tool FROM tool_eda WHERE codice_tool = 'LEDALAB'"
+                "SELECT tool_id FROM eda_tool WHERE tool_code = 'LEDALAB'"
             ).fetchone()[0]
             connection.execute(
-                "UPDATE configurazione_tool SET id_tool = ? WHERE id_config_tool = "
-                "(SELECT id_config_tool FROM esecuzione_tool "
-                "WHERE id_esecuzione_tool = ?)",
+                "UPDATE tool_configuration SET tool_id = ? WHERE tool_configuration_id = "
+                "(SELECT tool_configuration_id FROM tool_execution "
+                "WHERE execution_id = ?)",
                 (ledalab_id, execution_id),
             )
 
@@ -352,13 +352,13 @@ class ToolDatabaseTest(unittest.TestCase):
 
         with contextlib.closing(self.connect()) as connection:
             execution = connection.execute(
-                "SELECT tempo_esecuzione_ms, percorso_output FROM "
-                "esecuzione_tool WHERE id_esecuzione_tool = ?",
+                "SELECT execution_time_ms, output_path FROM "
+                "tool_execution WHERE execution_id = ?",
                 (execution_id,),
             ).fetchone()
             matches = connection.execute(
-                "SELECT id_abbinamento FROM abbinamento_evento "
-                "WHERE id_valutazione = ?", (evaluation_id,)
+                "SELECT match_id FROM event_match "
+                "WHERE evaluation_id = ?", (evaluation_id,)
             ).fetchall()
         self.assertEqual(failed_count, 0)
         self.assertEqual(execution[0], 12.5)
@@ -370,11 +370,11 @@ class ToolDatabaseTest(unittest.TestCase):
         with contextlib.closing(self.connect()) as connection, connection:
             connection.execute(
                 """
-                UPDATE configurazione_tool
-                SET frequenza_campionamento_hz = 64
-                WHERE id_config_tool = (
-                    SELECT id_config_tool FROM esecuzione_tool
-                    WHERE id_esecuzione_tool = ?
+                UPDATE tool_configuration
+                SET sampling_rate_hz = 64
+                WHERE tool_configuration_id = (
+                    SELECT tool_configuration_id FROM tool_execution
+                    WHERE execution_id = ?
                 )
                 """,
                 (execution_id,),
@@ -393,14 +393,14 @@ class ToolDatabaseTest(unittest.TestCase):
 
         with contextlib.closing(self.connect()) as connection:
             execution = connection.execute(
-                "SELECT stato, tempo_esecuzione_ms FROM esecuzione_tool "
-                "WHERE id_esecuzione_tool = ?", (execution_id,)
+                "SELECT status, execution_time_ms FROM tool_execution "
+                "WHERE execution_id = ?", (execution_id,)
             ).fetchone()
             matches = connection.execute(
-                "SELECT id_abbinamento FROM abbinamento_evento "
-                "WHERE id_valutazione = ?", (evaluation_id,)
+                "SELECT match_id FROM event_match "
+                "WHERE evaluation_id = ?", (evaluation_id,)
             ).fetchall()
-        self.assertEqual(execution, ("COMPLETATA", 10))
+        self.assertEqual(execution, ("COMPLETED", 10))
         self.assertEqual(matches, [(match_id,)])
 
     def test_benchmark_skips_completed_execution_without_running(self) -> None:
@@ -420,10 +420,10 @@ class ToolDatabaseTest(unittest.TestCase):
     def prepare_failed_execution(self) -> int:
         execution_id, _, _ = self.insert_example()
         with contextlib.closing(self.connect()) as connection, connection:
-            connection.execute("DELETE FROM valutazione_esecuzione")
+            connection.execute("DELETE FROM execution_evaluation")
             connection.execute(
-                "UPDATE esecuzione_tool SET stato = 'FALLITA', "
-                "messaggio_errore = 'Errore precedente' WHERE id_esecuzione_tool = ?",
+                "UPDATE tool_execution SET status = 'FAILED', "
+                "error_message = 'Errore precedente' WHERE execution_id = ?",
                 (execution_id,),
             )
         return execution_id
@@ -445,16 +445,16 @@ class ToolDatabaseTest(unittest.TestCase):
                 )
         with contextlib.closing(self.connect()) as connection:
             execution = connection.execute(
-                "SELECT stato, tempo_esecuzione_ms, messaggio_errore "
-                "FROM esecuzione_tool WHERE id_esecuzione_tool = ?", (execution_id,),
+                "SELECT status, execution_time_ms, error_message "
+                "FROM tool_execution WHERE execution_id = ?", (execution_id,),
             ).fetchone()
             peaks = connection.execute(
-                "SELECT peak_sample FROM evento_scr_tool WHERE id_esecuzione_tool = ?",
+                "SELECT peak_sample FROM detected_scr_event WHERE execution_id = ?",
                 (execution_id,),
             ).fetchall()
             self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
         self.assertEqual(failed_count, 0)
-        self.assertEqual(execution, ("COMPLETATA", 12.5, None))
+        self.assertEqual(execution, ("COMPLETED", 12.5, None))
         self.assertEqual(peaks, [(21,)])
 
     def test_benchmark_records_runner_failure_without_old_events(self) -> None:
@@ -471,20 +471,20 @@ class ToolDatabaseTest(unittest.TestCase):
                 )
         with contextlib.closing(self.connect()) as connection:
             execution = connection.execute(
-                "SELECT stato, tempo_esecuzione_ms, messaggio_errore "
-                "FROM esecuzione_tool WHERE id_esecuzione_tool = ?", (execution_id,),
+                "SELECT status, execution_time_ms, error_message "
+                "FROM tool_execution WHERE execution_id = ?", (execution_id,),
             ).fetchone()
-            count = connection.execute("SELECT COUNT(*) FROM evento_scr_tool").fetchone()[0]
+            count = connection.execute("SELECT COUNT(*) FROM detected_scr_event").fetchone()[0]
         self.assertEqual(failed_count, 1)
-        self.assertEqual(execution, ("FALLITA", None, "RuntimeError: Errore simulato"))
+        self.assertEqual(execution, ("FAILED", None, "RuntimeError: Errore simulato"))
         self.assertEqual(count, 0)
 
     def test_failed_timing_refresh_preserves_completed_evaluation(self) -> None:
         execution_id, evaluation_id, match_id = self.insert_example()
         with contextlib.closing(self.connect()) as connection, connection:
             connection.execute(
-                "UPDATE configurazione_tool SET id_tool = "
-                "(SELECT id_tool FROM tool_eda WHERE codice_tool = 'LEDALAB')",
+                "UPDATE tool_configuration SET tool_id = "
+                "(SELECT tool_id FROM eda_tool WHERE tool_code = 'LEDALAB')",
             )
 
         def failing_runner(*args):
@@ -499,16 +499,16 @@ class ToolDatabaseTest(unittest.TestCase):
                 )
         with contextlib.closing(self.connect()) as connection:
             execution = connection.execute(
-                "SELECT stato, tempo_esecuzione_ms FROM esecuzione_tool "
-                "WHERE id_esecuzione_tool = ?", (execution_id,),
+                "SELECT status, execution_time_ms FROM tool_execution "
+                "WHERE execution_id = ?", (execution_id,),
             ).fetchone()
             matches = connection.execute(
-                "SELECT id_abbinamento FROM abbinamento_evento WHERE id_valutazione = ?",
+                "SELECT match_id FROM event_match WHERE evaluation_id = ?",
                 (evaluation_id,),
             ).fetchall()
-            count = connection.execute("SELECT COUNT(*) FROM evento_scr_tool").fetchone()[0]
+            count = connection.execute("SELECT COUNT(*) FROM detected_scr_event").fetchone()[0]
         self.assertEqual(failed_count, 1)
-        self.assertEqual(execution, ("COMPLETATA", 10))
+        self.assertEqual(execution, ("COMPLETED", 10))
         self.assertEqual(matches, [(match_id,)])
         self.assertEqual(count, 2)
 

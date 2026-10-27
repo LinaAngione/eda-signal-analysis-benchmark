@@ -1,0 +1,129 @@
+{
+  "migrated_datasets": [
+    {
+      "dataset": "200_segnali",
+      "dataset_validation": {
+        "configurazioni": 10,
+        "generazioni": 200,
+        "segnali": 200
+      },
+      "benchmark_validation": {
+        "tool": 2,
+        "configurazioni_tool": 3,
+        "esecuzioni": 600,
+        "eventi_tool": 24632,
+        "valutazioni": 600,
+        "abbinamenti": 5374
+      },
+      "json_outputs_checked": 600,
+      "matching_recalculated": true,
+      "migrated_copy_unchanged": true
+    },
+    {
+      "dataset": "230_segnali",
+      "dataset_validation": {
+        "configurazioni": 10,
+        "generazioni": 230,
+        "segnali": 230
+      },
+      "benchmark_validation": {
+        "tool": 2,
+        "configurazioni_tool": 3,
+        "esecuzioni": 690,
+        "eventi_tool": 26076,
+        "valutazioni": 690,
+        "abbinamenti": 6198
+      },
+      "json_outputs_checked": 690,
+      "matching_recalculated": true,
+      "migrated_copy_unchanged": true
+    },
+    {
+      "dataset": "230_segnali_seed_casuali",
+      "dataset_validation": {
+        "configurazioni": 10,
+        "generazioni": 230,
+        "segnali": 230
+      },
+      "benchmark_validation": {
+        "tool": 2,
+        "configurazioni_tool": 3,
+        "esecuzioni": 690,
+        "eventi_tool": 25670,
+        "valutazioni": 690,
+        "abbinamenti": 6026
+      },
+      "json_outputs_checked": 690,
+      "matching_recalculated": true,
+      "migrated_copy_unchanged": true
+    },
+    {
+      "dataset": "prototype",
+      "dataset_validation": {
+        "configurazioni": 10,
+        "generazioni": 100,
+        "segnali": 100
+      },
+      "benchmark_validation": {
+        "tool": 2,
+        "configurazioni_tool": 3,
+        "esecuzioni": 300,
+        "eventi_tool": 12428,
+        "valutazioni": 300,
+        "abbinamenti": 2705
+      },
+      "json_outputs_checked": 300,
+      "matching_recalculated": true,
+      "migrated_copy_unchanged": true
+    },
+    {
+      "dataset": "prova_0_7s",
+      "dataset_validation": {
+        "configurazioni": 10,
+        "generazioni": 100,
+        "segnali": 100
+      },
+      "benchmark_validation": {
+        "tool": 2,
+        "configurazioni_tool": 3,
+        "esecuzioni": 300,
+        "eventi_tool": 12428,
+        "valutazioni": 300,
+        "abbinamenti": 2905
+      },
+      "json_outputs_checked": 300,
+      "matching_recalculated": true,
+      "migrated_copy_unchanged": true
+    }
+  ],
+  "historical_archive": "data/generated/single_signal/eda_dataset.sqlite3: earlier schema; preserved unchanged",
+  "fresh_integration": {
+    "dataset_validation": {
+      "configurazioni": 1,
+      "generazioni": 2,
+      "segnali": 2
+    },
+    "benchmark_validation": {
+      "tool": 2,
+      "configurazioni_tool": 3,
+      "esecuzioni": 6,
+      "eventi_tool": 97,
+      "valutazioni": 6,
+      "abbinamenti": 54
+    },
+    "matching": {
+      "evaluations": 6,
+      "matches": 54,
+      "false_positives": 43,
+      "false_negatives": 9
+    },
+    "real_libraries": [
+      "EDArt",
+      "NeuroKit2",
+      "Ledalab TTP (MATLAB)",
+      "Ledalab CDA (MATLAB)"
+    ],
+    "reports_and_plots_generated": true
+  },
+  "all_original_database_hashes_unchanged": true
+}

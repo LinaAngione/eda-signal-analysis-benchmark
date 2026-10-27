@@ -56,7 +56,7 @@ def validate_tool_database(database_path: Path) -> dict[str, int]:
     }
     _require(
         {"peak_sample", "amplitude_us"} <= event_columns,
-        "Picco o ampiezza mancanti da evento_scr_tool.",
+        "Picco o ampiezza mancanti da detected_scr_event.",
     )
     _require(
         not any("onset" in column.lower() for column in event_columns),
@@ -65,8 +65,8 @@ def validate_tool_database(database_path: Path) -> dict[str, int]:
 
     for config_id, parameters, environment in data["configurations"]:
         for label, raw_json in (
-            ("parametri_json", parameters),
-            ("ambiente_json", environment),
+            ("parameters_json", parameters),
+            ("environment_json", environment),
         ):
             value = json.loads(raw_json)
             _require(
@@ -121,21 +121,21 @@ def validate_tool_database(database_path: Path) -> dict[str, int]:
             else 2 * true_positives / (tool_count + gt_count)
         )
         _require(_almost_equal(precision, expected_precision),
-                 f"Valutazione {evaluation_id}: precisione errata.")
+                 f"Valutazione {evaluation_id}: precision errata.")
         _require(_almost_equal(recall, expected_recall),
-                 f"Valutazione {evaluation_id}: richiamo errato.")
+                 f"Valutazione {evaluation_id}: recall errato.")
         _require(_almost_equal(f1_score, expected_f1),
                  f"Valutazione {evaluation_id}: F1 errato.")
 
     counts = data["counts"]
 
     return {
-        "tool": counts["tool_eda"],
-        "configurazioni_tool": counts["configurazione_tool"],
-        "esecuzioni": counts["esecuzione_tool"],
-        "eventi_tool": counts["evento_scr_tool"],
-        "valutazioni": counts["valutazione_esecuzione"],
-        "abbinamenti": counts["abbinamento_evento"],
+        "tool": counts["eda_tool"],
+        "configurazioni_tool": counts["tool_configuration"],
+        "esecuzioni": counts["tool_execution"],
+        "eventi_tool": counts["detected_scr_event"],
+        "valutazioni": counts["execution_evaluation"],
+        "abbinamenti": counts["event_match"],
     }
 
 

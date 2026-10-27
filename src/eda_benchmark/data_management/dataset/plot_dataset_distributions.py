@@ -60,31 +60,31 @@ def prepare_data(signal_rows: list, event_rows: list) -> tuple[list[dict], list[
         raise ValueError("Nessun segnale completato nel database.")
     signals = [dict(row) for row in signal_rows]
     events = [dict(row) for row in event_rows]
-    by_signal = {row["id_segnale"]: row for row in signals}
+    by_signal = {row["signal_id"]: row for row in signals}
     grouped: dict[int, list[dict]] = defaultdict(list)
     for signal in signals:
-        fs, duration = signal["frequenza_campionamento_hz"], signal["durata_s"]
+        fs, duration = signal["sampling_rate_hz"], signal["duration_s"]
         if not np.isfinite(fs) or not np.isfinite(duration) or min(fs, duration) <= 0:
             raise ValueError("Durata o frequenza non valida.")
-        if signal["numero_campioni"] != round(fs * duration):
-            raise ValueError(f"Campioni incoerenti: segnale {signal['id_segnale']}.")
+        if signal["sample_count"] != round(fs * duration):
+            raise ValueError(f"Campioni incoerenti: segnale {signal['signal_id']}.")
     for event in events:
-        signal = by_signal[event["id_segnale"]]
+        signal = by_signal[event["signal_id"]]
         amplitude = event["amplitude_gt_us"]
         if not np.isfinite(amplitude) or amplitude <= 0:
-            raise ValueError(f"Ampiezza GT non valida: evento {event['id_evento_gt']}.")
-        if not 0 <= event["peak_sample_gt"] < signal["numero_campioni"]:
-            raise ValueError(f"Picco fuori dal segnale: evento {event['id_evento_gt']}.")
-        grouped[event["id_segnale"]].append(event)
-        event["codice_scenario"] = signal["codice_scenario"]
-        event["peak_time_gt_s"] = event["peak_sample_gt"] / signal["frequenza_campionamento_hz"]
+            raise ValueError(f"Ampiezza GT non valida: evento {event['ground_truth_event_id']}.")
+        if not 0 <= event["peak_sample_gt"] < signal["sample_count"]:
+            raise ValueError(f"Picco fuori dal segnale: evento {event['ground_truth_event_id']}.")
+        grouped[event["signal_id"]].append(event)
+        event["scenario_code"] = signal["scenario_code"]
+        event["peak_time_gt_s"] = event["peak_sample_gt"] / signal["sampling_rate_hz"]
     for signal in signals:
-        duration = signal["durata_s"]
-        signal_events = grouped[signal["id_segnale"]]
-        if [e["numero_evento"] for e in signal_events] != list(range(1, len(signal_events) + 1)):
+        duration = signal["duration_s"]
+        signal_events = grouped[signal["signal_id"]]
+        if [e["event_number"] for e in signal_events] != list(range(1, len(signal_events) + 1)):
             raise ValueError("Numerazione degli eventi non consecutiva.")
-        if signal["numero_picchi_gt"] != len(signal_events) or signal["numero_scr_effettivo"] != len(signal_events):
-            raise ValueError(f"Conteggio SCR incoerente: segnale {signal['id_segnale']}.")
+        if signal["ground_truth_peak_count"] != len(signal_events) or signal["actual_scr_count"] != len(signal_events):
+            raise ValueError(f"Conteggio SCR incoerente: segnale {signal['signal_id']}.")
         amplitudes = np.array([e["amplitude_gt_us"] for e in signal_events])
         signal["picchi_al_minuto"] = len(signal_events) * 60 / duration
         signal["ampiezza_media_scr_us"] = float(np.mean(amplitudes)) if len(amplitudes) else None
@@ -134,44 +134,44 @@ def create_distributions(database_path: Path, output_directory: Path) -> dict:
     if output.is_file() or output == database_path:
         raise ValueError("L'output deve essere una cartella, distinta dal database.")
     signals, events = prepare_data(*load_dataset_characteristics(database_path))
-    if len({s["durata_s"] for s in signals}) != 1:
+    if len({s["duration_s"] for s in signals}) != 1:
         raise ValueError("Per confrontare il numero di picchi servono segnali di uguale durata.")
     output.mkdir(parents=True, exist_ok=True)
-    counts = np.array([s["numero_picchi_gt"] for s in signals])
+    counts = np.array([s["ground_truth_peak_count"] for s in signals])
     amplitudes = np.array([e["amplitude_gt_us"] for e in events])
     count_edges = np.arange(-0.5, int(counts.max()) + 1.5, 1)
     amplitude_edges = np.histogram_bin_edges(amplitudes, bins="fd") if len(amplitudes) else np.array([0., 1.])
     scenarios = {}
     for signal in signals:
-        scenarios.setdefault(signal["codice_scenario"], signal)
+        scenarios.setdefault(signal["scenario_code"], signal)
     groups = []
     for code, meta in scenarios.items():
-        scenario_signals = [s for s in signals if s["codice_scenario"] == code]
-        scenario_events = [e for e in events if e["codice_scenario"] == code]
+        scenario_signals = [s for s in signals if s["scenario_code"] == code]
+        scenario_events = [e for e in events if e["scenario_code"] == code]
         groups.append((
-            meta, np.array([s["numero_picchi_gt"] for s in scenario_signals]),
+            meta, np.array([s["ground_truth_peak_count"] for s in scenario_signals]),
             np.array([e["amplitude_gt_us"] for e in scenario_events]),
         ))
     summaries = []
     for code, count_values, amp_values in [("TUTTI", counts, amplitudes)] + [
-        (m["codice_scenario"], c, a) for m, c, a in groups
+        (m["scenario_code"], c, a) for m, c, a in groups
     ]:
         for feature, population, unit, values in (
-            ("numero_picchi_gt", "segnali", "picchi/segnale", count_values),
+            ("ground_truth_peak_count", "segnali", "picchi/segnale", count_values),
             ("amplitude_gt_us", "eventi SCR", "uS", amp_values),
         ):
             summaries.append({
-                "codice_scenario": code, "caratteristica": feature,
+                "scenario_code": code, "caratteristica": feature,
                 "popolazione": population, "unita": unit, **summarize(values),
             })
     write_csv(output / "riepilogo_statistico.csv", summaries, list(summaries[0]))
     write_csv(output / "caratteristiche_per_segnale.csv", signals, [
-        "id_segnale", "id_generazione", "codice_scenario", "descrizione", "durata_s",
-        "frequenza_campionamento_hz", "numero_campioni", "numero_picchi_gt", "picchi_al_minuto",
+        "signal_id", "generation_id", "scenario_code", "description", "duration_s",
+        "sampling_rate_hz", "sample_count", "ground_truth_peak_count", "picchi_al_minuto",
         "ampiezza_media_scr_us", "ampiezza_mediana_scr_us",
     ])
     write_csv(output / "ampiezze_eventi_gt.csv", events, [
-        "id_evento_gt", "id_segnale", "codice_scenario", "numero_evento",
+        "ground_truth_event_id", "signal_id", "scenario_code", "event_number",
         "peak_sample_gt", "peak_time_gt_s", "amplitude_gt_us",
     ])
     plt.rcParams.update({
@@ -198,7 +198,7 @@ def create_distributions(database_path: Path, output_directory: Path) -> dict:
                       transform=axis.transAxes, va="top", ha="right", linespacing=1.5)
     axes[0].set_xlim(-0.5, count_edges[-1])
     axes[1].set_xlim(0, amplitude_edges[-1])
-    duration = italian(signals[0]["durata_s"], 0)
+    duration = italian(signals[0]["duration_s"], 0)
     fig.suptitle(f"Distribuzione della ground truth · {len(signals)} segnali da {duration} s", x=0.075, ha="left", fontsize=16)
     fig.text(0.075, 0.025, "Linea tratteggiata: mediana. Conteggi: una osservazione per segnale. Ampiezze: una osservazione per SCR.", fontsize=9, color="#52606C")
     fig.subplots_adjust(left=0.075, right=0.98, top=0.83, bottom=0.17, wspace=0.26)
@@ -206,7 +206,7 @@ def create_distributions(database_path: Path, output_directory: Path) -> dict:
     # Boxplot + tutti i valori: nessuna rimozione degli eventi estremi.
     fig, axes = plt.subplots(1, 2, figsize=(14.5, max(6., 0.58 * len(groups) + 2.0)), sharey=True)
     positions = np.arange(1, len(groups) + 1)
-    labels = [f"{index:02d} · " + textwrap.fill(m["descrizione"].replace("densita'", "densità"), width=31)
+    labels = [f"{index:02d} · " + textwrap.fill(m["description"].replace("densita'", "densità"), width=31)
               for index, (m, _, _) in enumerate(groups, 1)]
     rng = np.random.default_rng(0)
     for axis, feature_index, color, title, xlabel in (
@@ -252,7 +252,7 @@ def create_distributions(database_path: Path, output_directory: Path) -> dict:
             axis.set_ylim(0, max(10., (max_count_pct if col == 0 else max_amp_pct) * 1.17))
             axis.set_ylabel("Segnali (%)" if col == 0 else "SCR (%)", fontsize=9)
             axis.text(0.97, 0.93, f"n={len(values)}", transform=axis.transAxes, va="top", ha="right", fontsize=9)
-        axes[index, 0].set_title(f"{index + 1:02d} · {meta['descrizione'].replace(chr(39), '’')}", loc="left", fontsize=10, pad=7)
+        axes[index, 0].set_title(f"{index + 1:02d} · {meta['description'].replace(chr(39), '’')}", loc="left", fontsize=10, pad=7)
     axes[-1, 0].set_xlim(-0.5, count_edges[-1])
     axes[-1, 1].set_xlim(0, amplitude_edges[-1])
     axes[-1, 0].set_xlabel("Picchi SCR teorici / segnale")
@@ -288,15 +288,15 @@ Ogni figura è disponibile in PNG a 220 dpi e SVG vettoriale.
 
 ## Definizioni e formule
 
-- Picchi: numero di righe in `evento_scr_gt` per segnale completato, anche zero.
+- Picchi: numero di righe in `ground_truth_scr_event` per segnale completato, anche zero.
   Sono picchi teorici delle singole SCR: le sovrapposizioni possono produrre meno
   massimi osservabili nella curva fasica. Il conteggio è verificato contro
-  `generazione.numero_scr_effettivo`.
+  `generazione.actual_scr_count`.
 - Ampiezza: `amplitude_gt_us`, in µS, teorica della singola SCR isolata.
   Non coincide necessariamente con l'altezza della curva osservata o della
   componente fasica sommata in corrispondenza del picco.
-- Tempo del picco: `peak_sample_gt / frequenza_campionamento_hz`, in secondi.
-- Picchi/minuto: `numero_picchi_gt * 60 / durata_s`.
+- Tempo del picco: `peak_sample_gt / sampling_rate_hz`, in secondi.
+- Picchi/minuto: `ground_truth_peak_count * 60 / duration_s`.
 - Media: `sum(x_i)/N`; DS campionaria: `sqrt(sum((x_i-media)^2)/(N-1))`,
   non definita per N<2 (campo vuoto nei CSV).
 - Mediana, quartili, p05 e p95: percentili 50, 25, 75, 5 e 95 con interpolazione

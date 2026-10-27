@@ -36,11 +36,11 @@ for row = 1:number_rows
                 char(manifest.outputfile(row)), ...
                 ledalab_dir, amplitude_min_us, optimize_initial_values);
         end
-        status(row) = "COMPLETATA";
+        status(row) = "COMPLETED";
         ledalab_version(row) = string(version_found);
         processing_ms(row) = elapsed_ms;
     catch error_details
-        status(row) = "FALLITA";
+        status(row) = "FAILED";
         error_message(row) = string(getReport(error_details, 'extended', ...
             'hyperlinks', 'off'));
     end

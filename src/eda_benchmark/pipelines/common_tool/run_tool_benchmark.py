@@ -168,7 +168,7 @@ def run_benchmark(
             )
             completed_id = (
                 completed_execution_id(
-                    database_path, current_signal_id, configuration.id_config_tool,
+                    database_path, current_signal_id, configuration.tool_configuration_id,
                 )
                 if refresh_ledalab_timing and configuration.tool_code == "LEDALAB"
                 else None
@@ -179,7 +179,7 @@ def run_benchmark(
                 started_at = utc_now()
             else:
                 execution_id, should_run = begin_execution(
-                    database_path, current_signal_id, configuration.id_config_tool,
+                    database_path, current_signal_id, configuration.tool_configuration_id,
                     output_directory / "result.json",
                 )
                 if not should_run:
@@ -212,7 +212,7 @@ def run_benchmark(
                 if completed_id is None:
                     fail_execution(database_path, execution_id, error)
                 failed_count += 1
-                outcome = "tempo non aggiornato" if completed_id is not None else "FALLITA"
+                outcome = "tempo non aggiornato" if completed_id is not None else "FAILED"
                 print(
                     f"[{progress}/{total}] {configuration.tool_code} "
                     f"segnale {current_signal_id}: {outcome} - {error}", flush=True,

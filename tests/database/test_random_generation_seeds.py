@@ -38,7 +38,7 @@ class RandomGenerationSeedsTest(unittest.TestCase):
         return path
 
     def test_collisions_are_redrawn_and_existing_seeds_survive_resume(self) -> None:
-        path = self.prepare("resume", [dict(s, numero_segnali_previsti=1)
+        path = self.prepare("resume", [dict(s, planned_signal_count=1)
                                        for s in SCENARIOS[:2]])
         with patch(SEED_SOURCE, side_effect=[0, 0, 2**32 - 1]) as source:
             self.assertEqual(len(create_missing_generations(path)), 2)
@@ -46,37 +46,37 @@ class RandomGenerationSeedsTest(unittest.TestCase):
             source.assert_called_with(32)
         with open_database(path) as connection:
             self.assertEqual(connection.execute(
-                "SELECT seed FROM generazione ORDER BY id_generazione"
+                "SELECT seed FROM generation ORDER BY generation_id"
             ).fetchall(), [(0,), (2**32 - 1,)])
-            connection.execute("UPDATE generazione SET stato = 'COMPLETATA' WHERE id_generazione = 1")
-            connection.execute("UPDATE generazione SET stato = 'FALLITA', messaggio_errore = 'test' WHERE id_generazione = 2")
+            connection.execute("UPDATE generation SET status = 'COMPLETED' WHERE generation_id = 1")
+            connection.execute("UPDATE generation SET status = 'FAILED', error_message = 'test' WHERE generation_id = 2")
         before = path.read_bytes()
         with patch(SEED_SOURCE) as source:
             self.assertEqual(create_missing_generations(path), [])
             source.assert_not_called()
         self.assertEqual(path.read_bytes(), before)
         with open_database(path) as connection:
-            connection.execute("UPDATE configurazione_edart SET numero_segnali_previsti = 2 WHERE id_config_edart = 1")
+            connection.execute("UPDATE edart_configuration SET planned_signal_count = 2 WHERE edart_configuration_id = 1")
         with patch(SEED_SOURCE, side_effect=[0, 2**32 - 1, 123]):
             self.assertEqual(len(create_missing_generations(path)), 1)
         with open_database(path, read_only=True) as connection:
             self.assertEqual(connection.execute(
-                "SELECT seed, stato FROM generazione ORDER BY id_generazione"
-            ).fetchall(), [(0, "COMPLETATA"), (2**32 - 1, "FALLITA"), (123, "IN_CORSO")])
+                "SELECT seed, status FROM generation ORDER BY generation_id"
+            ).fetchall(), [(0, "COMPLETED"), (2**32 - 1, "FAILED"), (123, "IN_PROGRESS")])
             self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
 
     def test_seed_selection_failure_rolls_back_generation_plan(self) -> None:
-        path = self.prepare("rollback", [dict(SCENARIOS[0], numero_segnali_previsti=2)])
+        path = self.prepare("rollback", [dict(SCENARIOS[0], planned_signal_count=2)])
         with patch(SEED_SOURCE, side_effect=[123, RuntimeError("entropy unavailable")]):
             with self.assertRaisesRegex(RuntimeError, "entropy unavailable"):
                 create_missing_generations(path)
         with open_database(path, read_only=True) as connection:
-            self.assertEqual(connection.execute("SELECT COUNT(*) FROM generazione").fetchone()[0], 0)
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM generation").fetchone()[0], 0)
 
     def test_real_zero_scr_signal_is_valid_with_undefined_snr(self) -> None:
         # Realizzazione EDArt senza SCR: non va scartata o ricampionata.
         for target_snr in (None, 10.0):
-            scenario = dict(SCENARIOS[8], numero_segnali_previsti=1, snr_target_db=target_snr)
+            scenario = dict(SCENARIOS[8], planned_signal_count=1, target_snr_db=target_snr)
             path = self.prepare(f"zero_{target_snr}", [scenario])
             with patch(SEED_SOURCE, return_value=3641496607):
                 generation_id = create_missing_generations(path)[0]
@@ -93,7 +93,7 @@ class RandomGenerationSeedsTest(unittest.TestCase):
                 validate_dataset(path)
 
     def test_real_edart_different_seeds_change_signal_and_saved_seed_reproduces_it(self) -> None:
-        scenario = dict(SCENARIOS[9], numero_segnali_previsti=1)
+        scenario = dict(SCENARIOS[9], planned_signal_count=1)
         arrays, events = [], []
         # La terza copia riproduce intenzionalmente il seed della prima.
         for name, seed in [("first", 123456789), ("second", 987654321), ("replay", 123456789)]:
@@ -106,10 +106,10 @@ class RandomGenerationSeedsTest(unittest.TestCase):
             with np.load(signal.file_path) as data:
                 arrays.append({key: data[key].copy() for key in data.files})
             with open_database(path, read_only=True) as connection:
-                self.assertEqual(connection.execute("SELECT seed FROM generazione").fetchone()[0], seed)
+                self.assertEqual(connection.execute("SELECT seed FROM generation").fetchone()[0], seed)
                 events.append(connection.execute(
-                    "SELECT numero_evento, driver_sample, onset_sample_gt, peak_sample_gt, amplitude_gt_us "
-                    "FROM evento_scr_gt ORDER BY numero_evento"
+                    "SELECT event_number, driver_sample, onset_sample_gt, peak_sample_gt, amplitude_gt_us "
+                    "FROM ground_truth_scr_event ORDER BY event_number"
                 ).fetchall())
             self.assertEqual(validate_dataset(path)["segnali"], 1)
         self.assertFalse(np.array_equal(arrays[0]["observed_eda"], arrays[1]["observed_eda"]))

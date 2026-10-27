@@ -1,0 +1,137 @@
+[
+  {
+    "source": "C:\\Users\\linaa\\Desktop\\Uni\\Tesi\\EDA\\eda-signal-analysis-benchmark\\data\\generated\\200_segnali\\eda_dataset.sqlite3",
+    "destination": "C:\\Users\\linaa\\Desktop\\Uni\\Tesi\\EDA\\eda-signal-analysis-benchmark\\data\\generated\\200_segnali\\eda_dataset_en.sqlite3",
+    "source_sha256": "19d8d35dca3ba52f7b84b9124181a16297b8e4c3bff3e4c8a8ee58102fd7c3a0",
+    "source_unchanged": true,
+    "table_rows": {
+      "edart_configuration": 10,
+      "generation": 200,
+      "eda_signal": 200,
+      "ground_truth_scr_event": 2320,
+      "eda_tool": 2,
+      "tool_configuration": 3,
+      "tool_execution": 600,
+      "detected_scr_event": 24632,
+      "evaluation_configuration": 1,
+      "execution_evaluation": 600,
+      "event_match": 5374
+    },
+    "view_rows": {
+      "event_comparison_view": 5374,
+      "evaluation_metrics_view": 600
+    },
+    "all_cells_equal": true,
+    "derived_results_equal": true,
+    "integrity_check": "ok",
+    "foreign_key_violations": 0
+  },
+  {
+    "source": "C:\\Users\\linaa\\Desktop\\Uni\\Tesi\\EDA\\eda-signal-analysis-benchmark\\data\\generated\\230_segnali\\eda_dataset.sqlite3",
+    "destination": "C:\\Users\\linaa\\Desktop\\Uni\\Tesi\\EDA\\eda-signal-analysis-benchmark\\data\\generated\\230_segnali\\eda_dataset_en.sqlite3",
+    "source_sha256": "e026b2d83c3a775c779ac15d867bdb6f777efd1129261b422e1cc6c574b95a63",
+    "source_unchanged": true,
+    "table_rows": {
+      "edart_configuration": 10,
+      "generation": 230,
+      "eda_signal": 230,
+      "ground_truth_scr_event": 2690,
+      "eda_tool": 2,
+      "tool_configuration": 3,
+      "tool_execution": 690,
+      "detected_scr_event": 26076,
+      "evaluation_configuration": 1,
+      "execution_evaluation": 690,
+      "event_match": 6198
+    },
+    "view_rows": {
+      "event_comparison_view": 6198,
+      "evaluation_metrics_view": 690
+    },
+    "all_cells_equal": true,
+    "derived_results_equal": true,
+    "integrity_check": "ok",
+    "foreign_key_violations": 0
+  },
+  {
+    "source": "C:\\Users\\linaa\\Desktop\\Uni\\Tesi\\EDA\\eda-signal-analysis-benchmark\\data\\generated\\230_segnali_seed_casuali\\eda_dataset.sqlite3",
+    "destination": "C:\\Users\\linaa\\Desktop\\Uni\\Tesi\\EDA\\eda-signal-analysis-benchmark\\data\\generated\\230_segnali_seed_casuali\\eda_dataset_en.sqlite3",
+    "source_sha256": "2a55f355d3ff8c8349737451cb52c6e3ef5a8a1fed0d67520e40eb92cad8cfa8",
+    "source_unchanged": true,
+    "table_rows": {
+      "edart_configuration": 10,
+      "generation": 230,
+      "eda_signal": 230,
+      "ground_truth_scr_event": 2593,
+      "eda_tool": 2,
+      "tool_configuration": 3,
+      "tool_execution": 690,
+      "detected_scr_event": 25670,
+      "evaluation_configuration": 1,
+      "execution_evaluation": 690,
+      "event_match": 6026
+    },
+    "view_rows": {
+      "event_comparison_view": 6026,
+      "evaluation_metrics_view": 690
+    },
+    "all_cells_equal": true,
+    "derived_results_equal": true,
+    "integrity_check": "ok",
+    "foreign_key_violations": 0
+  },
+  {
+    "source": "C:\\Users\\linaa\\Desktop\\Uni\\Tesi\\EDA\\eda-signal-analysis-benchmark\\data\\generated\\prototype\\eda_dataset.sqlite3",
+    "destination": "C:\\Users\\linaa\\Desktop\\Uni\\Tesi\\EDA\\eda-signal-analysis-benchmark\\data\\generated\\prototype\\eda_dataset_en.sqlite3",
+    "source_sha256": "26a8aec380d2e151622a25be1863b2b942494892c5be15873a69b92609ae315e",
+    "source_unchanged": true,
+    "table_rows": {
+      "edart_configuration": 10,
+      "generation": 100,
+      "eda_signal": 100,
+      "ground_truth_scr_event": 1160,
+      "eda_tool": 2,
+      "tool_configuration": 3,
+      "tool_execution": 300,
+      "detected_scr_event": 12428,
+      "evaluation_configuration": 1,
+      "execution_evaluation": 300,
+      "event_match": 2705
+    },
+    "view_rows": {
+      "event_comparison_view": 2705,
+      "evaluation_metrics_view": 300
+    },
+    "all_cells_equal": true,
+    "derived_results_equal": true,
+    "integrity_check": "ok",
+    "foreign_key_violations": 0
+  },
+  {
+    "source": "C:\\Users\\linaa\\Desktop\\Uni\\Tesi\\EDA\\eda-signal-analysis-benchmark\\data\\generated\\prova_0_7s\\eda_dataset.sqlite3",
+    "destination": "C:\\Users\\linaa\\Desktop\\Uni\\Tesi\\EDA\\eda-signal-analysis-benchmark\\data\\generated\\prova_0_7s\\eda_dataset_en.sqlite3",
+    "source_sha256": "302e43c6aa20aadc4eb959b9a1d790dfdc502c2e3c5e59a706be3e52d687537b",
+    "source_unchanged": true,
+    "table_rows": {
+      "edart_configuration": 10,
+      "generation": 100,
+      "eda_signal": 100,
+      "ground_truth_scr_event": 1160,
+      "eda_tool": 2,
+      "tool_configuration": 3,
+      "tool_execution": 300,
+      "detected_scr_event": 12428,
+      "evaluation_configuration": 1,
+      "execution_evaluation": 300,
+      "event_match": 2905
+    },
+    "view_rows": {
+      "event_comparison_view": 2905,
+      "evaluation_metrics_view": 300
+    },
+    "all_cells_equal": true,
+    "derived_results_equal": true,
+    "integrity_check": "ok",
+    "foreign_key_violations": 0
+  }
+]

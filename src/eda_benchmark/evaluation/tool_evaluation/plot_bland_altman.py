@@ -66,18 +66,18 @@ def create_bland_altman_plots(
     groups: dict[tuple[int, int | None], list[DatabaseRow]] = defaultdict(list)
     seen_signals = set()
     for row in rows:
-        key = (row["id_config_tool"], row["id_segnale"])
+        key = (row["tool_configuration_id"], row["signal_id"])
         if key in seen_signals:
             raise ValueError(
                 f"La configurazione {key[0]} contiene più valutazioni "
                 "per lo stesso segnale: i punti non sarebbero indipendenti."
             )
         seen_signals.add(key)
-        scenario_id = row["id_config_edart"] if by_scenario else None
-        groups[row["id_config_tool"], scenario_id].append(row)
+        scenario_id = row["edart_configuration_id"] if by_scenario else None
+        groups[row["tool_configuration_id"], scenario_id].append(row)
 
     # La stessa mappa mantiene i colori degli scenari coerenti fra tutti i tool.
-    unique_scenarios = sorted({row["id_config_edart"] for row in rows})
+    unique_scenarios = sorted({row["edart_configuration_id"] for row in rows})
     palette = plt.get_cmap("tab10", len(unique_scenarios))
     scenario_colors = {
         scenario_id: palette(index)
@@ -93,8 +93,8 @@ def create_bland_altman_plots(
                 f"La configurazione {configuration_id}{scenario_label} ha meno di due segnali."
             )
 
-        tool_counts = [row["numero_eventi_tool"] for row in group]
-        gt_counts = [row["numero_eventi_gt"] for row in group]
+        tool_counts = [row["detected_event_count"] for row in group]
+        gt_counts = [row["ground_truth_event_count"] for row in group]
         tool_counts = np.asarray(tool_counts, dtype=float)
         gt_counts = np.asarray(gt_counts, dtype=float)
         differences = tool_counts - gt_counts
@@ -112,7 +112,7 @@ def create_bland_altman_plots(
     output_directory.mkdir(parents=True, exist_ok=True)
     saved_paths = []
     for configuration_id, scenario_id, group, tool_counts, gt_counts, bias, sd in prepared:
-        scenario_ids = [row["id_config_edart"] for row in group]
+        scenario_ids = [row["edart_configuration_id"] for row in group]
         point_colors = [scenario_colors[scenario_id] for scenario_id in scenario_ids]
 
         figure, axis = plt.subplots(figsize=(10, 5))
@@ -165,8 +165,8 @@ def create_bland_altman_plots(
                 loc="upper left",
                 bbox_to_anchor=(1.02, 1),
             )
-            tool_name = group[0]["nome_tool"]
-            algorithm = group[0]["algoritmo"]
+            tool_name = group[0]["tool_name"]
+            algorithm = group[0]["algorithm"]
             if algorithm in {"TTP", "CDA"}:
                 tool_name += f" {algorithm}"
             axis.set_title(
@@ -175,7 +175,7 @@ def create_bland_altman_plots(
                 + f"{len(group)} segnali"
             )
             axis.set_xlabel("Media dei conteggi SCR (tool e GT)")
-            axis.set_ylabel("Differenza conteggi SCR (tool - GT)")
+            axis.set_ylabel("Differenza counts SCR (tool - GT)")
             if by_scenario:
                 figure.text(0.5, 0.015,
                             "Un punto per segnale. Bias e limiti calcolati solo su questo scenario; DS con divisore N.",
@@ -184,7 +184,7 @@ def create_bland_altman_plots(
             suffix = f"_scenario_{scenario_id}" if by_scenario else ""
             output_path = output_directory / (
                 f"bland_altman_conteggio_scr_valutazione_"
-                f"{group[0]['id_config_valutazione']}_tool_{configuration_id}{suffix}.png"
+                f"{group[0]['evaluation_configuration_id']}_tool_{configuration_id}{suffix}.png"
             )
             figure.savefig(output_path, dpi=180)
             saved_paths.append(output_path)
@@ -214,8 +214,8 @@ def _create_matched_bland_altman_plots(
     evaluations: dict[tuple[int, int], set[int]] = defaultdict(set)
     groups: dict[tuple[int, int], list[DatabaseRow]] = defaultdict(list)
     for row in rows:
-        evaluations[row["id_config_tool"], row["id_segnale"]].add(row["id_valutazione"])
-        groups[row["id_config_tool"], row["id_config_edart"]].append(row)
+        evaluations[row["tool_configuration_id"], row["signal_id"]].add(row["evaluation_id"])
+        groups[row["tool_configuration_id"], row["edart_configuration_id"]].append(row)
     for (configuration_id, signal_id), ids in evaluations.items():
         if len(ids) > 1:
             raise ValueError(
@@ -223,7 +223,7 @@ def _create_matched_bland_altman_plots(
                 f"per il segnale {signal_id}: selezionare una sola ripetizione."
             )
 
-    scenario_ids = sorted({row["id_config_edart"] for row in rows})
+    scenario_ids = sorted({row["edart_configuration_id"] for row in rows})
     palette = plt.get_cmap("tab10", len(scenario_ids))
     colors = {scenario_id: palette(i) for i, scenario_id in enumerate(scenario_ids)}
     prepared = []
@@ -231,8 +231,8 @@ def _create_matched_bland_altman_plots(
     for (configuration_id, scenario_id), group in sorted(groups.items()):
         if measure == "times":
             valid = group
-            gt = np.asarray([r["peak_sample_gt"] / r["frequenza_campionamento_hz"] for r in valid])
-            tool = np.asarray([r["peak_sample_tool"] / r["frequenza_campionamento_hz"] for r in valid])
+            gt = np.asarray([r["peak_sample_gt"] / r["sampling_rate_hz"] for r in valid])
+            tool = np.asarray([r["peak_sample_tool"] / r["sampling_rate_hz"] for r in valid])
         else:
             valid = [r for r in group if r["amplitude_gt_us"] is not None
                      and r["amplitude_tool_us"] is not None
@@ -262,10 +262,10 @@ def _create_matched_bland_altman_plots(
     prefix = "tempi" if measure == "times" else "ampiezze"
     for configuration_id, scenario_id, group, valid, tool, gt, bias, sd in prepared:
         first = group[0]
-        tool_name = first["nome_tool"]
-        if first["algoritmo"] in {"TTP", "CDA"}:
-            tool_name += f" {first['algoritmo']}"
-        signal_count = len({r["id_segnale"] for r in valid})
+        tool_name = first["tool_name"]
+        if first["algorithm"] in {"TTP", "CDA"}:
+            tool_name += f" {first['algorithm']}"
+        signal_count = len({r["signal_id"] for r in valid})
         signal_label = "segnale" if signal_count == 1 else "segnali"
         figure, axis = plt.subplots(figsize=(10, 5.5))
         try:
@@ -306,13 +306,13 @@ def _create_matched_bland_altman_plots(
                 Line2D([], [], color="gray", linestyle=":", label="Bias ± 1,96 DS"),
             ], loc="lower center", bbox_to_anchor=(0.5, -0.32), ncol=3, frameon=False)
             excluded = len(group) - len(valid)
-            note = "Un punto per match. Limiti descrittivi; match dello stesso segnale possono essere correlati."
+            notes = "Un punto per match. Limiti descrittivi; match dello stesso segnale possono essere correlati."
             if excluded:
-                note += f" Esclusi {excluded} match senza ampiezze finite."
-            figure.text(0.5, 0.015, note, ha="center", fontsize=8)
+                notes += f" Esclusi {excluded} match senza ampiezze finite."
+            figure.text(0.5, 0.015, notes, ha="center", fontsize=8)
             figure.tight_layout(rect=(0, 0.04, 1, 1))
             output_path = output_directory / (
-                f"bland_altman_{prefix}_scr_valutazione_{first['id_config_valutazione']}_"
+                f"bland_altman_{prefix}_scr_valutazione_{first['evaluation_configuration_id']}_"
                 f"tool_{configuration_id}_scenario_{scenario_id}.png"
             )
             figure.savefig(output_path, dpi=180)
@@ -358,7 +358,7 @@ def parse_arguments() -> argparse.Namespace:
         choices=("counts", "times", "amplitudes", "both", "all"),
         default="all",
         help="counts: conteggi complessivi e per scenario; times: tempi per scenario; amplitudes: ampiezze per scenario; "
-        "both: conteggi e tempi; all: tutti (default).",
+        "both: counts e tempi; all: tutti (default).",
     )
     return parser.parse_args()
 
@@ -366,7 +366,7 @@ def parse_arguments() -> argparse.Namespace:
 if __name__ == "__main__":
     arguments = parse_arguments()
     output_directory = arguments.output_directory or dataset_output_directory(arguments.database, "results", "figures") / "bland_altman"
-    evaluation_name = arguments.evaluation_name or load_report_evaluation(arguments.database)["nome"]
+    evaluation_name = arguments.evaluation_name or load_report_evaluation(arguments.database)["name"]
     paths = []
     if arguments.measure in {"counts", "both", "all"}:
         for by_scenario in (False, True):

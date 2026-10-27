@@ -205,7 +205,7 @@ def create_matching_plots(
     database_path = database_path.resolve()
     output_directory = (output_directory or matching_plots_directory(database_path)).resolve()
     if evaluation_name is None:
-        evaluation_name = load_report_evaluation(database_path)["nome"]
+        evaluation_name = load_report_evaluation(database_path)["name"]
     matchings = load_saved_matchings(
         database_path, evaluation_name, signal_id, tool_configuration_id,
     )

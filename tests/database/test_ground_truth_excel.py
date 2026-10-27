@@ -25,21 +25,21 @@ class GroundTruthExcelTest(unittest.TestCase):
         with open_database(self.database, create=True) as connection:
             connection.executescript(SCHEMA_SQL)
             connection.execute(
-                "INSERT INTO configurazione_edart VALUES (1, 'SCN_TEST', 'Scenario test', 3, 10, NULL, NULL, 120, 32)"
+                "INSERT INTO edart_configuration VALUES (1, 'SCN_TEST', 'Scenario test', 3, 10, NULL, NULL, 120, 32)"
             )
-            for signal_id, count, state in [(1, 0, "COMPLETATA"), (2, 2, "COMPLETATA"), (3, 1, "IN_CORSO")]:
+            for signal_id, count, state in [(1, 0, "COMPLETED"), (2, 2, "COMPLETED"), (3, 1, "IN_PROGRESS")]:
                 connection.execute(
-                    "INSERT INTO generazione (id_generazione, id_config_edart, indice_generazione, seed, data_generazione, numero_scr_effettivo, numero_artefatti_effettivo, stato) VALUES (?, 1, ?, ?, '2026-10-12', ?, 0, ?)",
+                    "INSERT INTO generation (generation_id, edart_configuration_id, generation_index, seed, generated_at, actual_scr_count, actual_artifact_count, status) VALUES (?, 1, ?, ?, '2026-10-12', ?, 0, ?)",
                     (signal_id, signal_id, signal_id, count, state),
                 )
                 connection.execute(
-                    "INSERT INTO segnale_eda (id_segnale, id_generazione, numero_campioni, formato_dati, percorso_file) VALUES (?, ?, 3840, 'NPZ', ?)",
+                    "INSERT INTO eda_signal (signal_id, generation_id, sample_count, data_format, file_path) VALUES (?, ?, 3840, 'NPZ', ?)",
                     (signal_id, signal_id, f"signal_{signal_id}.npz"),
                 )
             for signal_id, number, amplitude in [(2, 1, 0.24822828771891925), (2, 2, 0.5), (3, 1, 9.0)]:
                 driver = number * 100
                 connection.execute(
-                    "INSERT INTO evento_scr_gt (id_segnale, numero_evento, driver_sample, onset_sample_gt, peak_sample_gt, amplitude_gt_us) VALUES (?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO ground_truth_scr_event (signal_id, event_number, driver_sample, onset_sample_gt, peak_sample_gt, amplitude_gt_us) VALUES (?, ?, ?, ?, ?, ?)",
                     (signal_id, number, driver, driver, driver + 32, amplitude),
                 )
 
@@ -67,7 +67,7 @@ class GroundTruthExcelTest(unittest.TestCase):
 
     def test_cli_refreshes_existing_dataset_when_no_generation_is_pending(self):
         with open_database(self.database) as connection:
-            connection.execute("UPDATE generazione SET stato='COMPLETATA' WHERE id_generazione=3")
+            connection.execute("UPDATE generation SET status='COMPLETED' WHERE generation_id=3")
         before = self.database.read_bytes()
         with patch.object(sys, "argv", ["generate", "--database", str(self.database)]), contextlib.redirect_stdout(io.StringIO()):
             generator.main()
@@ -78,7 +78,7 @@ class GroundTruthExcelTest(unittest.TestCase):
 
     def test_empty_dataset_still_has_headers_and_failed_save_preserves_previous_excel(self):
         with open_database(self.database) as connection:
-            connection.execute("DELETE FROM generazione")
+            connection.execute("DELETE FROM generation")
         before = self.database.read_bytes()
         output = generator.save_ground_truth_excel(self.database)
         workbook = self.read_excel(output)
@@ -95,12 +95,12 @@ class GroundTruthExcelTest(unittest.TestCase):
 
     def test_cli_generates_real_signal_plot_and_summary_with_generation_id(self):
         with open_database(self.database) as connection:
-            connection.execute("DELETE FROM segnale_eda WHERE id_generazione=3")
+            connection.execute("DELETE FROM eda_signal WHERE generation_id=3")
         with patch.object(sys, "argv", ["generate", "--database", str(self.database), "--generation-id", "3"]), contextlib.redirect_stdout(io.StringIO()):
             generator.main()
         workbook = self.read_excel(self.database.parent / "Ground_Truth_SCR.xlsx")
         with open_database(self.database, read_only=True) as connection:
-            count = connection.execute("SELECT COUNT(*) FROM evento_scr_gt").fetchone()[0]
+            count = connection.execute("SELECT COUNT(*) FROM ground_truth_scr_event").fetchone()[0]
             self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
         self.assertEqual(workbook["Eventi SCR GT"].max_row, count + 1)
         self.assertEqual(workbook["Segnali"].max_row, 4)

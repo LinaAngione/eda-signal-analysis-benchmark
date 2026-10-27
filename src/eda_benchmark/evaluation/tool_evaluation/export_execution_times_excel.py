@@ -25,9 +25,9 @@ from eda_benchmark.evaluation.tool_evaluation.export_evaluations_excel import ( 
 )
 
 EXECUTION_COLUMNS = (
-    "id_esecuzione_tool", "id_segnale", "codice_scenario", "nome_tool",
-    "algoritmo", "frequenza_campionamento_hz", "tempo_esecuzione_ms",
-    "data_inizio", "data_fine",
+    "execution_id", "signal_id", "scenario_code", "tool_name",
+    "algorithm", "sampling_rate_hz", "execution_time_ms",
+    "started_at", "finished_at",
 )
 
 
@@ -61,19 +61,19 @@ def export_execution_times_excel(
 
     groups = defaultdict(list)
     for row in rows:
-        row["timing_scope"] = _timing_scope(row["percorso_output"])
-        groups[row["id_config_tool"], row["timing_scope"]].append(row)
+        row["timing_scope"] = _timing_scope(row["output_path"])
+        groups[row["tool_configuration_id"], row["timing_scope"]].append(row)
 
     summaries = []
     for (configuration, scope), group in sorted(groups.items()):
-        values = [row["tempo_esecuzione_ms"] for row in group
-                  if row["stato"] == "COMPLETATA"
-                  and row["tempo_esecuzione_ms"] is not None
-                  and math.isfinite(row["tempo_esecuzione_ms"])]
+        values = [row["execution_time_ms"] for row in group
+                  if row["status"] == "COMPLETED"
+                  and row["execution_time_ms"] is not None
+                  and math.isfinite(row["execution_time_ms"])]
         first = group[0]
         summaries.append((
-            configuration, first["nome_tool"], first["nome_configurazione"],
-            first["versione_tool"], first["algoritmo"], scope, len(group), len(values),
+            configuration, first["tool_name"], first["configuration_name"],
+            first["tool_version"], first["algorithm"], scope, len(group), len(values),
             statistics.mean(values) if values else None,
             statistics.median(values) if values else None,
             min(values) if values else None, max(values) if values else None,
@@ -83,8 +83,8 @@ def export_execution_times_excel(
     workbook = Workbook()
     workbook.remove(workbook.active)
     summary = add_table(workbook, "Riepilogo", (
-        "id_config_tool", "nome_tool", "nome_configurazione", "versione_tool",
-        "algoritmo", "timing_scope", "N esecuzioni", "N tempi validi completati",
+        "tool_configuration_id", "tool_name", "configuration_name", "tool_version",
+        "algorithm", "timing_scope", "N esecuzioni", "N tempi validi completati",
         "Media (ms)", "Mediana (ms)", "Minimo (ms)", "Massimo (ms)",
         "DS campionaria (ms)",
     ), summaries)
@@ -92,7 +92,7 @@ def export_execution_times_excel(
               (tuple(row[column] for column in EXECUTION_COLUMNS) for row in rows))
     summary["A1"].comment = Comment(
         f"Fonte: {database_path}\n"
-        "Tempi originali da esecuzione_tool.tempo_esecuzione_ms, in millisecondi. "
+        "Tempi originali da tool_execution.execution_time_ms, in millisecondi. "
         "Una riga di dettaglio per esecuzione, incluse ripetizioni, fallite e in corso. "
         "Statistiche solo su tempi finiti di esecuzioni completate; zero incluso. "
         "DS campionaria definita con almeno due tempi. "
@@ -106,9 +106,9 @@ def export_execution_times_excel(
     legend = add_table(workbook, "Legenda formule", ("Campo", "Formula e interpretazione"), (
         ("Fonte", str(database_path)),
         ("Popolazione", "Una riga per esecuzione. Gruppi per configurazione e timing_scope, su tutti gli scenari. Ogni ripetizione ha lo stesso peso."),
-        ("Tempo t_i", "tempo_esecuzione_ms registrato nel database, in millisecondi (ms). Non viene ricalcolato dalla differenza delle date."),
+        ("Tempo t_i", "execution_time_ms registrato nel database, in millisecondi (ms). Non viene ricalcolato dalla differenza delle date."),
         ("N esecuzioni", "Numero totale di esecuzioni nel gruppo, comprese fallite e in corso."),
-        ("N tempi validi completati", "n = numero di esecuzioni COMPLETATA con tempo finito e non mancante. Gli zeri sono inclusi."),
+        ("N tempi validi completati", "n = numero di esecuzioni COMPLETED con tempo finito e non mancante. Gli zeri sono inclusi."),
         ("Media (ms)", "m = somma(t_i) / n. Non definita per n = 0."),
         ("Mediana (ms)", "Valore centrale dei tempi ordinati; per n pari, media dei due valori centrali. Non definita per n = 0."),
         ("Minimo e massimo (ms)", "Minimo e massimo dei tempi validi completati nel gruppo. Non definiti per n = 0."),

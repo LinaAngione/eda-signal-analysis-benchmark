@@ -79,8 +79,8 @@ def _wrap_label(value: str, width: int) -> str:
 
 
 def _configuration_detail(row: DatabaseRow) -> str:
-    configuration_tokens = str(row["nome_configurazione"]).split("_")
-    algorithm_tokens = str(row["algoritmo"]).split("_")
+    configuration_tokens = str(row["configuration_name"]).split("_")
+    algorithm_tokens = str(row["algorithm"]).split("_")
     normalized_tokens = [token.upper() for token in configuration_tokens]
     normalized_algorithm = [token.upper() for token in algorithm_tokens]
 
@@ -90,7 +90,7 @@ def _configuration_detail(row: DatabaseRow) -> str:
             if remaining_tokens:
                 return "_".join(remaining_tokens)
             break
-    return str(row["nome_configurazione"])
+    return str(row["configuration_name"])
 
 
 def create_performance_heatmaps(
@@ -126,7 +126,7 @@ def create_performance_heatmaps(
     evaluation_counts: dict[tuple[int, int], int] = defaultdict(int)
     f1_scores: dict[tuple[int, int], list[float]] = defaultdict(list)
     for row in metric_rows:
-        key = (row["id_config_tool"], row["id_config_edart"])
+        key = (row["tool_configuration_id"], row["edart_configuration_id"])
         evaluation_counts[key] += 1
         raw_value = row["f1_score"]
         if raw_value is None:
@@ -173,13 +173,13 @@ def _write_summary_csv(
     metric_key: str,
 ) -> None:
     columns = (
-        "id_config_tool",
+        "tool_configuration_id",
         "tool",
-        "algoritmo",
+        "algorithm",
         "configurazione",
-        "versione_tool",
-        "id_config_edart",
-        "codice_scenario",
+        "tool_version",
+        "edart_configuration_id",
+        "scenario_code",
         "scenario",
         "n_valutazioni",
         "n_valori_definiti",
@@ -187,25 +187,25 @@ def _write_summary_csv(
         "mediana",
         "deviazione_standard",
         "metrica",
-        "configurazione_valutazione",
+        "evaluation_configuration",
     )
     with output_path.open("w", encoding="utf-8-sig", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=columns)
         writer.writeheader()
         for configuration in configurations:
             for scenario in scenarios:
-                key = (configuration["id_config_tool"], scenario["id_config_edart"])
+                key = (configuration["tool_configuration_id"], scenario["edart_configuration_id"])
                 summary = summaries.get(key, MetricSummary())
                 writer.writerow(
                     {
-                        "id_config_tool": configuration["id_config_tool"],
-                        "tool": configuration["nome_tool"],
-                        "algoritmo": configuration["algoritmo"],
-                        "configurazione": configuration["nome_configurazione"],
-                        "versione_tool": configuration["versione_tool"],
-                        "id_config_edart": scenario["id_config_edart"],
-                        "codice_scenario": scenario["codice_scenario"],
-                        "scenario": scenario["descrizione"],
+                        "tool_configuration_id": configuration["tool_configuration_id"],
+                        "tool": configuration["tool_name"],
+                        "algorithm": configuration["algorithm"],
+                        "configurazione": configuration["configuration_name"],
+                        "tool_version": configuration["tool_version"],
+                        "edart_configuration_id": scenario["edart_configuration_id"],
+                        "scenario_code": scenario["scenario_code"],
+                        "scenario": scenario["description"],
                         "n_valutazioni": summary.evaluations,
                         "n_valori_definiti": summary.defined,
                         "media": summary.mean if summary.mean is not None else "",
@@ -215,7 +215,7 @@ def _write_summary_csv(
                             if summary.standard_deviation is not None else ""
                         ),
                         "metrica": metric_key,
-                        "configurazione_valutazione": evaluation_name,
+                        "evaluation_configuration": evaluation_name,
                     }
                 )
 
@@ -231,7 +231,7 @@ def _write_metric_heatmap(
     matrix = np.full((len(configurations), len(scenarios)), np.nan, dtype=float)
     for row_index, configuration in enumerate(configurations):
         for column_index, scenario in enumerate(scenarios):
-            key = (configuration["id_config_tool"], scenario["id_config_edart"])
+            key = (configuration["tool_configuration_id"], scenario["edart_configuration_id"])
             summary = summaries.get(key, MetricSummary())
             if summary.mean is not None:
                 matrix[row_index, column_index] = summary.mean
@@ -252,14 +252,14 @@ def _write_metric_heatmap(
         )
 
         scenario_labels = [
-            _wrap_label(str(row["descrizione"]), 17)
+            _wrap_label(str(row["description"]), 17)
             for row in scenarios
         ]
         configuration_labels = []
         for row in configurations:
             first_line = (
-                f"{row['nome_tool']} — {str(row['algoritmo']).replace('_', ' ')} "
-                f"({row['versione_tool']}; cfg {row['id_config_tool']})"
+                f"{row['tool_name']} — {str(row['algorithm']).replace('_', ' ')} "
+                f"({row['tool_version']}; cfg {row['tool_configuration_id']})"
             )
             detail = _configuration_detail(row)
             configuration_labels.append(
@@ -289,7 +289,7 @@ def _write_metric_heatmap(
 
         for row_index, configuration in enumerate(configurations):
             for column_index, scenario in enumerate(scenarios):
-                key = (configuration["id_config_tool"], scenario["id_config_edart"])
+                key = (configuration["tool_configuration_id"], scenario["edart_configuration_id"])
                 summary = summaries.get(key, MetricSummary())
                 total_count = summary.evaluations
                 if summary.mean is None:
@@ -347,7 +347,7 @@ def parse_arguments() -> argparse.Namespace:
 if __name__ == "__main__":
     arguments = parse_arguments()
     output_directory = arguments.output_directory or dataset_output_directory(arguments.database, "results", "figures") / "f1_heatmap"
-    evaluation_name = arguments.evaluation_name or load_report_evaluation(arguments.database)["nome"]
+    evaluation_name = arguments.evaluation_name or load_report_evaluation(arguments.database)["name"]
     f1_heatmap_path, f1_summary_path = (
         create_performance_heatmaps(
             arguments.database,

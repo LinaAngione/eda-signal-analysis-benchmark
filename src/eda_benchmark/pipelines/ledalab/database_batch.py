@@ -19,6 +19,7 @@ from eda_benchmark.data_management.function_db.function_db import (
     utc_now,
 )
 from eda_benchmark.pipelines.common_tool.common_tool import load_signal, save_results, write_csv
+from eda_benchmark.data_management.schema_translation import STATUS_VALUES
 from eda_benchmark.pipelines.ledalab.run_single_signal import (
     read_detections,
     run_ledalab_batch,
@@ -48,7 +49,7 @@ def _read_batch_summary(summary_path: Path) -> dict[int, tuple[str, str, float, 
             if signal_id in result:
                 raise ValueError(f"Segnale {signal_id} duplicato nel riepilogo MATLAB.")
             result[signal_id] = (
-                row["status"],
+                STATUS_VALUES.get(row["status"], row["status"]),
                 row["ledalab_version"],
                 float(row["processing_ms"] or "nan"),
                 row["error_message"],
@@ -87,7 +88,7 @@ def run_database_batch(
     for signal_id in signal_ids:
         output_directory = configuration_directory / f"signal_{signal_id:04d}"
         completed_id = (
-            completed_execution_id(database_path, signal_id, configuration.id_config_tool)
+            completed_execution_id(database_path, signal_id, configuration.tool_configuration_id)
             if refresh_timing else None
         )
         started_at = utc_now()
@@ -96,7 +97,7 @@ def run_database_batch(
             output_directory = output_directory / "timing_refresh" / uuid4().hex
         else:
             execution_id, should_run = begin_execution(
-                database_path, signal_id, configuration.id_config_tool,
+                database_path, signal_id, configuration.tool_configuration_id,
                 output_directory / "result.json",
             )
             if not should_run:
@@ -153,7 +154,7 @@ def run_database_batch(
             if item.signal_id not in outcomes:
                 raise RuntimeError("Risultato assente dal riepilogo MATLAB.")
             status, version, elapsed_ms, error_message = outcomes[item.signal_id]
-            if status != "COMPLETATA":
+            if status != "COMPLETED":
                 raise RuntimeError(error_message or "Analisi Ledalab fallita senza dettagli.")
             if version != configuration.tool_version:
                 raise RuntimeError(

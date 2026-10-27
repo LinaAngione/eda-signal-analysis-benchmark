@@ -43,34 +43,34 @@ class LedalabSingleSignalTest(unittest.TestCase):
         with closing(sqlite3.connect(self.database_path)) as connection:
             connection.executescript(
                 """
-                CREATE TABLE configurazione_edart (
-                    id_config_edart INTEGER PRIMARY KEY,
-                    codice_scenario TEXT,
-                    frequenza_campionamento_hz REAL
+                CREATE TABLE edart_configuration (
+                    edart_configuration_id INTEGER PRIMARY KEY,
+                    scenario_code TEXT,
+                    sampling_rate_hz REAL
                 );
-                CREATE TABLE generazione (
-                    id_generazione INTEGER PRIMARY KEY,
-                    id_config_edart INTEGER,
-                    indice_generazione INTEGER,
-                    stato TEXT
+                CREATE TABLE generation (
+                    generation_id INTEGER PRIMARY KEY,
+                    edart_configuration_id INTEGER,
+                    generation_index INTEGER,
+                    status TEXT
                 );
-                CREATE TABLE segnale_eda (
-                    id_segnale INTEGER PRIMARY KEY,
-                    id_generazione INTEGER,
-                    numero_campioni INTEGER,
-                    percorso_file TEXT
+                CREATE TABLE eda_signal (
+                    signal_id INTEGER PRIMARY KEY,
+                    generation_id INTEGER,
+                    sample_count INTEGER,
+                    file_path TEXT
                 );
-                CREATE TABLE evento_scr_gt (
-                    id_segnale INTEGER,
-                    numero_evento INTEGER,
+                CREATE TABLE ground_truth_scr_event (
+                    signal_id INTEGER,
+                    event_number INTEGER,
                     peak_sample_gt INTEGER,
                     amplitude_gt_us REAL
                 );
-                INSERT INTO configurazione_edart VALUES (1, 'SCN_TEST', 2.0);
-                INSERT INTO generazione VALUES (1, 1, 1, 'COMPLETATA');
-                INSERT INTO segnale_eda
+                INSERT INTO edart_configuration VALUES (1, 'SCN_TEST', 2.0);
+                INSERT INTO generation VALUES (1, 1, 1, 'COMPLETED');
+                INSERT INTO eda_signal
                     VALUES (1, 1, 4, 'signals/signal.npz');
-                INSERT INTO evento_scr_gt VALUES (1, 1, 2, 0.4);
+                INSERT INTO ground_truth_scr_event VALUES (1, 1, 2, 0.4);
                 """
             )
             connection.commit()
@@ -208,7 +208,7 @@ class LedalabSingleSignalTest(unittest.TestCase):
         (ledalab_directory / "Ledalab.m").touch()
         manifest_path = self.dataset_directory / "manifest.csv"
         summary_path = self.dataset_directory / "summary.csv"
-        summary_path.write_text("signal_id,status\n1,COMPLETATA\n", encoding="utf-8")
+        summary_path.write_text("signal_id,status\n1,COMPLETED\n", encoding="utf-8")
         completed = subprocess.CompletedProcess(
             args=[], returncode=0, stdout="Analisi completata\n", stderr="Avviso\n",
         )

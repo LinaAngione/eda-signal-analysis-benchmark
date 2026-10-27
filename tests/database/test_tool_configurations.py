@@ -53,12 +53,12 @@ class ToolConfigurationsTest(unittest.TestCase):
         with contextlib.closing(sqlite3.connect(self.database_path)) as connection:
             rows = connection.execute(
                 """
-                SELECT t.codice_tool, c.nome_configurazione,
-                       c.frequenza_campionamento_hz, c.campo_picco,
-                       c.campo_ampiezza, c.parametri_json
-                FROM configurazione_tool AS c
-                JOIN tool_eda AS t ON t.id_tool = c.id_tool
-                ORDER BY t.codice_tool, c.algoritmo
+                SELECT t.tool_code, c.configuration_name,
+                       c.sampling_rate_hz, c.peak_field,
+                       c.amplitude_field, c.parameters_json
+                FROM tool_configuration AS c
+                JOIN eda_tool AS t ON t.tool_id = c.tool_id
+                ORDER BY t.tool_code, c.algorithm
                 """
             ).fetchall()
 

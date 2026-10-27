@@ -20,7 +20,7 @@ from typing import Any
 
 PROJECT_ROOT = Path(__file__).resolve().parents[4]
 DEFAULT_DATABASE_PATH = (
-    PROJECT_ROOT / "data" / "generated" / "prototype" / "eda_dataset.sqlite3"
+    PROJECT_ROOT / "data" / "generated" / "prototype" / "eda_dataset_en.sqlite3"
 )
 GroundTruthEvent = tuple[int, int, float]
 Detection = tuple[int, int, float, float]
@@ -55,6 +55,16 @@ def open_database(
         connection = sqlite3.connect(database_path)
     try:
         connection.execute("PRAGMA foreign_keys = ON")
+        if connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' "
+            "AND name = 'configurazione_edart'"
+        ).fetchone():
+            raise ValueError(
+                "Database con schema italiano: usare la copia inglese "
+                f"{database_path.with_stem(database_path.stem + '_en').name}, "
+                "oppure crearla con data_management/migrate_database_to_english.py "
+                "--database <percorso_originale>. Il database originale non e' stato modificato."
+            )
         with connection:
             if read_only:
                 connection.execute("BEGIN")
@@ -66,7 +76,7 @@ def open_database(
 # Configurazioni ed esecuzioni dei tool.
 @dataclass(frozen=True)
 class ToolConfiguration:
-    id_config_tool: int
+    tool_configuration_id: int
     tool_code: str
     tool_name: str
     configuration_name: str
@@ -88,20 +98,20 @@ def load_configurations(
     with open_database(database_path, read_only=True) as connection:
         rows = connection.execute(
             f"""
-            SELECT c.id_config_tool, t.codice_tool, t.nome,
-                   c.nome_configurazione, c.versione_tool, c.algoritmo,
-                   c.frequenza_campionamento_hz, c.parametri_json
-            FROM configurazione_tool AS c
-            JOIN tool_eda AS t ON t.id_tool = c.id_tool
-            WHERE t.codice_tool IN ({placeholders})
-            ORDER BY t.codice_tool, c.id_config_tool
+            SELECT c.tool_configuration_id, t.tool_code, t.name,
+                   c.configuration_name, c.tool_version, c.algorithm,
+                   c.sampling_rate_hz, c.parameters_json
+            FROM tool_configuration AS c
+            JOIN eda_tool AS t ON t.tool_id = c.tool_id
+            WHERE t.tool_code IN ({placeholders})
+            ORDER BY t.tool_code, c.tool_configuration_id
             """,
             requested_tool_codes,
         ).fetchall()
 
     configurations = [
         ToolConfiguration(
-            id_config_tool=int(row[0]),
+            tool_configuration_id=int(row[0]),
             tool_code=str(row[1]),
             tool_name=str(row[2]),
             configuration_name=str(row[3]),
@@ -126,20 +136,20 @@ def load_signal_ids(database_path: Path, signal_id: int | None) -> list[int]:
         if signal_id is not None:
             rows = connection.execute(
                 """
-                SELECT s.id_segnale
-                FROM segnale_eda AS s
-                JOIN generazione AS g ON g.id_generazione = s.id_generazione
-                WHERE s.id_segnale = ? AND g.stato = 'COMPLETATA'
+                SELECT s.signal_id
+                FROM eda_signal AS s
+                JOIN generation AS g ON g.generation_id = s.generation_id
+                WHERE s.signal_id = ? AND g.status = 'COMPLETED'
                 """,
                 (signal_id,),
             ).fetchall()
         else:
             rows = connection.execute("""
-                SELECT s.id_segnale
-                FROM segnale_eda AS s
-                JOIN generazione AS g ON g.id_generazione = s.id_generazione
-                WHERE g.stato = 'COMPLETATA'
-                ORDER BY s.id_segnale
+                SELECT s.signal_id
+                FROM eda_signal AS s
+                JOIN generation AS g ON g.generation_id = s.generation_id
+                WHERE g.status = 'COMPLETED'
+                ORDER BY s.signal_id
                 """).fetchall()
     if not rows:
         target = f" {signal_id}" if signal_id is not None else ""
@@ -158,12 +168,12 @@ def validate_sampling_rates(
     with open_database(database_path, read_only=True) as connection:
         rows = connection.execute(
             f"""
-            SELECT s.id_segnale, ce.frequenza_campionamento_hz
-            FROM segnale_eda AS s
-            JOIN generazione AS g ON g.id_generazione = s.id_generazione
-            JOIN configurazione_edart AS ce
-                ON ce.id_config_edart = g.id_config_edart
-            WHERE s.id_segnale IN ({placeholders})
+            SELECT s.signal_id, ce.sampling_rate_hz
+            FROM eda_signal AS s
+            JOIN generation AS g ON g.generation_id = s.generation_id
+            JOIN edart_configuration AS ce
+                ON ce.edart_configuration_id = g.edart_configuration_id
+            WHERE s.signal_id IN ({placeholders})
             """,
             signal_ids,
         ).fetchall()
@@ -193,9 +203,9 @@ def completed_execution_id(
     with open_database(database_path, read_only=True) as connection:
         row = connection.execute(
             """
-            SELECT id_esecuzione_tool FROM esecuzione_tool
-            WHERE id_segnale = ? AND id_config_tool = ?
-              AND numero_ripetizione = 1 AND stato = 'COMPLETATA'
+            SELECT execution_id FROM tool_execution
+            WHERE signal_id = ? AND tool_configuration_id = ?
+              AND repetition_number = 1 AND status = 'COMPLETED'
             """,
             (signal_id, configuration_id),
         ).fetchone()
@@ -221,15 +231,15 @@ def begin_execution(
     with open_database(database_path) as connection:
         existing = connection.execute(
             """
-            SELECT id_esecuzione_tool, stato
-            FROM esecuzione_tool
-            WHERE id_segnale = ? AND id_config_tool = ?
-              AND numero_ripetizione = 1
+            SELECT execution_id, status
+            FROM tool_execution
+            WHERE signal_id = ? AND tool_configuration_id = ?
+              AND repetition_number = 1
             """,
             (signal_id, configuration_id),
         ).fetchone()
 
-        if existing is not None and existing[1] == "COMPLETATA":
+        if existing is not None and existing[1] == "COMPLETED":
             return int(existing[0]), False
 
         started_at = utc_now()
@@ -237,10 +247,10 @@ def begin_execution(
         if existing is None:
             execution_id = connection.execute(
                 """
-                INSERT INTO esecuzione_tool (
-                    id_segnale, id_config_tool, numero_ripetizione,
-                    data_inizio, stato, percorso_output
-                ) VALUES (?, ?, 1, ?, 'IN_CORSO', ?)
+                INSERT INTO tool_execution (
+                    signal_id, tool_configuration_id, repetition_number,
+                    started_at, status, output_path
+                ) VALUES (?, ?, 1, ?, 'IN_PROGRESS', ?)
                 """,
                 (signal_id, configuration_id, started_at, stored_output),
             ).lastrowid
@@ -248,15 +258,15 @@ def begin_execution(
 
         execution_id = int(existing[0])
         connection.execute(
-            "DELETE FROM evento_scr_tool WHERE id_esecuzione_tool = ?",
+            "DELETE FROM detected_scr_event WHERE execution_id = ?",
             (execution_id,),
         )
         connection.execute(
             """
-            UPDATE esecuzione_tool
-            SET data_inizio = ?, data_fine = NULL, tempo_esecuzione_ms = NULL,
-                stato = 'IN_CORSO', percorso_output = ?, messaggio_errore = NULL
-            WHERE id_esecuzione_tool = ?
+            UPDATE tool_execution
+            SET started_at = ?, finished_at = NULL, execution_time_ms = NULL,
+                status = 'IN_PROGRESS', output_path = ?, error_message = NULL
+            WHERE execution_id = ?
             """,
             (started_at, stored_output, execution_id),
         )
@@ -291,14 +301,14 @@ def complete_execution(
     validate_detections(detections)
     with open_database(database_path) as connection:
         connection.execute(
-            "DELETE FROM evento_scr_tool WHERE id_esecuzione_tool = ?",
+            "DELETE FROM detected_scr_event WHERE execution_id = ?",
             (execution_id,),
         )
         connection.executemany(
             """
-            INSERT INTO evento_scr_tool (
-                id_esecuzione_tool, numero_evento, peak_sample,
-                amplitude_us, dati_originali_json
+            INSERT INTO detected_scr_event (
+                execution_id, event_number, peak_sample,
+                amplitude_us, original_data_json
             ) VALUES (?, ?, ?, ?, ?)
             """,
             [
@@ -318,10 +328,10 @@ def complete_execution(
         )
         connection.execute(
             """
-            UPDATE esecuzione_tool
-            SET data_fine = ?, tempo_esecuzione_ms = ?, stato = 'COMPLETATA',
-                percorso_output = ?, messaggio_errore = NULL
-            WHERE id_esecuzione_tool = ?
+            UPDATE tool_execution
+            SET finished_at = ?, execution_time_ms = ?, status = 'COMPLETED',
+                output_path = ?, error_message = NULL
+            WHERE execution_id = ?
             """,
             (
                 utc_now(),
@@ -349,10 +359,10 @@ def refresh_completed_timing(
     with open_database(database_path) as connection:
         stored = connection.execute(
             """
-            SELECT numero_evento, peak_sample, amplitude_us
-            FROM evento_scr_tool
-            WHERE id_esecuzione_tool = ?
-            ORDER BY numero_evento
+            SELECT event_number, peak_sample, amplitude_us
+            FROM detected_scr_event
+            WHERE execution_id = ?
+            ORDER BY event_number
             """,
             (execution_id,),
         ).fetchall()
@@ -367,10 +377,10 @@ def refresh_completed_timing(
 
         updated = connection.execute(
             """
-            UPDATE esecuzione_tool
-            SET data_inizio = ?, data_fine = ?, tempo_esecuzione_ms = ?,
-                percorso_output = ?
-            WHERE id_esecuzione_tool = ? AND stato = 'COMPLETATA'
+            UPDATE tool_execution
+            SET started_at = ?, finished_at = ?, execution_time_ms = ?,
+                output_path = ?
+            WHERE execution_id = ? AND status = 'COMPLETED'
             """,
             (
                 started_at,
@@ -392,15 +402,15 @@ def fail_execution(
     message = f"{type(error).__name__}: {error}".strip()
     with open_database(database_path) as connection:
         connection.execute(
-            "DELETE FROM evento_scr_tool WHERE id_esecuzione_tool = ?",
+            "DELETE FROM detected_scr_event WHERE execution_id = ?",
             (execution_id,),
         )
         connection.execute(
             """
-            UPDATE esecuzione_tool
-            SET data_fine = ?, tempo_esecuzione_ms = NULL, stato = 'FALLITA',
-                messaggio_errore = ?
-            WHERE id_esecuzione_tool = ?
+            UPDATE tool_execution
+            SET finished_at = ?, execution_time_ms = NULL, status = 'FAILED',
+                error_message = ?
+            WHERE execution_id = ?
             """,
             (utc_now(), message, execution_id),
         )
@@ -416,25 +426,25 @@ def load_signal_metadata(
         signal_row = connection.execute(
             """
             SELECT
-                ce.codice_scenario,
-                ce.frequenza_campionamento_hz,
-                s.numero_campioni,
-                s.percorso_file,
-                g.id_generazione
-            FROM segnale_eda AS s
-            JOIN generazione AS g ON g.id_generazione = s.id_generazione
-            JOIN configurazione_edart AS ce
-                ON ce.id_config_edart = g.id_config_edart
-            WHERE s.id_segnale = ? AND g.stato = 'COMPLETATA'
+                ce.scenario_code,
+                ce.sampling_rate_hz,
+                s.sample_count,
+                s.file_path,
+                g.generation_id
+            FROM eda_signal AS s
+            JOIN generation AS g ON g.generation_id = s.generation_id
+            JOIN edart_configuration AS ce
+                ON ce.edart_configuration_id = g.edart_configuration_id
+            WHERE s.signal_id = ? AND g.status = 'COMPLETED'
             """,
             (signal_id,),
         ).fetchone()
         ground_truth_rows = connection.execute(
             """
-            SELECT numero_evento, peak_sample_gt, amplitude_gt_us
-            FROM evento_scr_gt
-            WHERE id_segnale = ?
-            ORDER BY numero_evento
+            SELECT event_number, peak_sample_gt, amplitude_gt_us
+            FROM ground_truth_scr_event
+            WHERE signal_id = ?
+            ORDER BY event_number
             """,
             (signal_id,),
         ).fetchall()
@@ -451,29 +461,29 @@ class GenerationParameters:
     fs: float
     lambda_scr_s: float
     lambda_art_s: float | None
-    snr_target_db: float | None
+    target_snr_db: float | None
 
 
 def create_missing_generations(database_path: Path) -> list[int]:
-    """Crea righe IN_CORSO con seed casuali, conservando quelli gia' assegnati."""
+    """Crea righe IN_PROGRESS con seed casuali, conservando quelli gia' assegnati."""
 
     created_ids: list[int] = []
     with open_database(database_path) as connection:
         connection.execute("BEGIN IMMEDIATE")
         configurations = connection.execute(
-            "SELECT id_config_edart, numero_segnali_previsti "
-            "FROM configurazione_edart ORDER BY id_config_edart"
+            "SELECT edart_configuration_id, planned_signal_count "
+            "FROM edart_configuration ORDER BY edart_configuration_id"
         ).fetchall()
         if not configurations:
             raise RuntimeError("Nessuna configurazione: eseguire insert_scenario.py.")
 
-        used_seeds = {int(row[0]) for row in connection.execute("SELECT seed FROM generazione")}
+        used_seeds = {int(row[0]) for row in connection.execute("SELECT seed FROM generation")}
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
         for configuration_id, planned in configurations:
             existing_indices = {
                 int(row[0])
                 for row in connection.execute(
-                    "SELECT indice_generazione FROM generazione WHERE id_config_edart = ?",
+                    "SELECT generation_index FROM generation WHERE edart_configuration_id = ?",
                     (configuration_id,),
                 )
             }
@@ -488,9 +498,9 @@ def create_missing_generations(database_path: Path) -> list[int]:
                 used_seeds.add(seed)
                 cursor = connection.execute(
                     """
-                    INSERT INTO generazione (
-                        id_config_edart, indice_generazione, seed, data_generazione, stato
-                    ) VALUES (?, ?, ?, ?, 'IN_CORSO')
+                    INSERT INTO generation (
+                        edart_configuration_id, generation_index, seed, generated_at, status
+                    ) VALUES (?, ?, ?, ?, 'IN_PROGRESS')
                     """,
                     (configuration_id, index, seed, now),
                 )
@@ -501,11 +511,11 @@ def create_missing_generations(database_path: Path) -> list[int]:
 def pending_generation_ids(database_path: Path) -> list[int]:
     with open_database(database_path, read_only=True) as connection:
         return [int(row[0]) for row in connection.execute("""
-                SELECT g.id_generazione
-                FROM generazione AS g
-                LEFT JOIN segnale_eda AS s ON s.id_generazione = g.id_generazione
-                WHERE g.stato = 'IN_CORSO' AND s.id_segnale IS NULL
-                ORDER BY g.id_generazione
+                SELECT g.generation_id
+                FROM generation AS g
+                LEFT JOIN eda_signal AS s ON s.generation_id = g.generation_id
+                WHERE g.status = 'IN_PROGRESS' AND s.signal_id IS NULL
+                ORDER BY g.generation_id
                 """)]
 
 
@@ -515,19 +525,19 @@ def read_generation_parameters(
     with open_database(database_path, read_only=True) as connection:
         row = connection.execute(
             """
-            SELECT g.id_generazione, c.codice_scenario, g.seed, g.stato,
-                   c.durata_s, c.frequenza_campionamento_hz,
-                   c.lambda_scr_s, c.lambda_art_s, c.snr_target_db
-            FROM generazione AS g
-            JOIN configurazione_edart AS c USING (id_config_edart)
-            WHERE g.id_generazione = ?
+            SELECT g.generation_id, c.scenario_code, g.seed, g.status,
+                   c.duration_s, c.sampling_rate_hz,
+                   c.lambda_scr_s, c.lambda_art_s, c.target_snr_db
+            FROM generation AS g
+            JOIN edart_configuration AS c USING (edart_configuration_id)
+            WHERE g.generation_id = ?
             """,
             (generation_id,),
         ).fetchone()
         if row is None:
             raise ValueError(f"Generazione {generation_id} non trovata.")
-        if row[3] != "IN_CORSO":
-            raise ValueError(f"Generazione {generation_id} in stato {row[3]!r}.")
+        if row[3] != "IN_PROGRESS":
+            raise ValueError(f"Generazione {generation_id} in status {row[3]!r}.")
         return GenerationParameters(
             generation_id=int(row[0]),
             scenario_code=str(row[1]),
@@ -536,7 +546,7 @@ def read_generation_parameters(
             fs=float(row[5]),
             lambda_scr_s=float(row[6]),
             lambda_art_s=None if row[7] is None else float(row[7]),
-            snr_target_db=None if row[8] is None else float(row[8]),
+            target_snr_db=None if row[8] is None else float(row[8]),
         )
 
 
@@ -546,11 +556,11 @@ def mark_generation_failed(
     with open_database(database_path) as connection:
         connection.execute(
             """
-            UPDATE generazione
-            SET stato = 'FALLITA', snr_effettivo_db = NULL,
-                numero_scr_effettivo = NULL, numero_artefatti_effettivo = NULL,
-                messaggio_errore = ?
-            WHERE id_generazione = ? AND stato = 'IN_CORSO'
+            UPDATE generation
+            SET status = 'FAILED', effective_snr_db = NULL,
+                actual_scr_count = NULL, actual_artifact_count = NULL,
+                error_message = ?
+            WHERE generation_id = ? AND status = 'IN_PROGRESS'
             """,
             (f"{type(error).__name__}: {error}", generation_id),
         )
@@ -571,18 +581,18 @@ def save_generated_signal(
     with open_database(database_path) as connection:
         cursor = connection.execute(
             """
-            INSERT INTO segnale_eda (
-                id_generazione, numero_campioni, formato_dati,
-                percorso_file, percorso_immagine
-            ) VALUES (?, ?, 'NPZ_COMPRESSO', ?, ?)
+            INSERT INTO eda_signal (
+                generation_id, sample_count, data_format,
+                file_path, image_path
+            ) VALUES (?, ?, 'NPZ_COMPRESSED', ?, ?)
             """,
             (generation_id, expected_samples, npz_path, image_path),
         )
         signal_id = int(cursor.lastrowid)
         connection.executemany(
             """
-            INSERT INTO evento_scr_gt (
-                id_segnale, numero_evento, driver_sample, onset_sample_gt,
+            INSERT INTO ground_truth_scr_event (
+                signal_id, event_number, driver_sample, onset_sample_gt,
                 peak_sample_gt, amplitude_gt_us
             ) VALUES (?, ?, ?, ?, ?, ?)
             """,
@@ -590,17 +600,17 @@ def save_generated_signal(
         )
         updated = connection.execute(
             """
-            UPDATE generazione
-            SET snr_effettivo_db = ?, numero_scr_effettivo = ?,
-                numero_artefatti_effettivo = ?, stato = 'COMPLETATA',
-                messaggio_errore = NULL
-            WHERE id_generazione = ? AND stato = 'IN_CORSO'
+            UPDATE generation
+            SET effective_snr_db = ?, actual_scr_count = ?,
+                actual_artifact_count = ?, status = 'COMPLETED',
+                error_message = NULL
+            WHERE generation_id = ? AND status = 'IN_PROGRESS'
             """,
             (effective_snr, len(events), artifact_count, generation_id),
         )
         if updated.rowcount != 1:
             raise RuntimeError(
-                f"Impossibile completare la generazione {generation_id}."
+                f"Impossibile completare la generation {generation_id}."
             )
 
     return signal_id
@@ -623,13 +633,13 @@ def save_scenarios(
     database_path = database_path.resolve()
 
     columns = (
-        "numero_segnali_previsti",
-        "durata_s",
-        "frequenza_campionamento_hz",
-        "codice_scenario",
-        "descrizione",
+        "planned_signal_count",
+        "duration_s",
+        "sampling_rate_hz",
+        "scenario_code",
+        "description",
         "lambda_scr_s",
-        "snr_target_db",
+        "target_snr_db",
         "lambda_art_s",
     )
     created = 0
@@ -637,22 +647,22 @@ def save_scenarios(
     with open_database(database_path) as connection:
         for scenario in scenarios:
             row = connection.execute(
-                f"SELECT {', '.join(columns)} FROM configurazione_edart "
-                "WHERE codice_scenario = ?",
-                (scenario["codice_scenario"],),
+                f"SELECT {', '.join(columns)} FROM edart_configuration "
+                "WHERE scenario_code = ?",
+                (scenario["scenario_code"],),
             ).fetchone()
             requested = tuple(scenario[column] for column in columns)
             if row is not None:
                 if not all(_equal(old, new) for old, new in zip(row, requested)):
                     raise ValueError(
-                        f"Lo scenario {scenario['codice_scenario']} esiste con valori diversi. "
+                        f"Lo scenario {scenario['scenario_code']} esiste con valori diversi. "
                         "Per modificarlo, usare un nuovo database con --database."
                     )
                 existing_count += 1
                 continue
             placeholders = ", ".join("?" for _ in columns)
             connection.execute(
-                f"INSERT INTO configurazione_edart ({', '.join(columns)}) "
+                f"INSERT INTO edart_configuration ({', '.join(columns)}) "
                 f"VALUES ({placeholders})",
                 requested,
             )
@@ -662,15 +672,15 @@ def save_scenarios(
 
 
 TOOL_CONFIGURATION_COLUMNS = (
-    "nome_configurazione",
-    "versione_tool",
-    "algoritmo",
-    "frequenza_campionamento_hz",
-    "campo_picco",
-    "campo_ampiezza",
-    "parametri_json",
-    "ambiente_json",
-    "note",
+    "configuration_name",
+    "tool_version",
+    "algorithm",
+    "sampling_rate_hz",
+    "peak_field",
+    "amplitude_field",
+    "parameters_json",
+    "environment_json",
+    "notes",
 )
 
 
@@ -689,7 +699,7 @@ def save_tool_configurations(
         tool_ids = {
             code: tool_id
             for tool_id, code in connection.execute(
-                "SELECT id_tool, codice_tool FROM tool_eda"
+                "SELECT tool_id, tool_code FROM eda_tool"
             )
         }
 
@@ -700,8 +710,8 @@ def save_tool_configurations(
             tool_id = tool_ids[tool_code]
             stored = connection.execute(
                 f"SELECT {', '.join(TOOL_CONFIGURATION_COLUMNS)} "
-                "FROM configurazione_tool "
-                "WHERE id_tool = ? AND nome_configurazione = ?",
+                "FROM tool_configuration "
+                "WHERE tool_id = ? AND configuration_name = ?",
                 (tool_id, configuration_name),
             ).fetchone()
 
@@ -714,10 +724,10 @@ def save_tool_configurations(
                 existing += 1
                 continue
 
-            columns = ("id_tool",) + TOOL_CONFIGURATION_COLUMNS
+            columns = ("tool_id",) + TOOL_CONFIGURATION_COLUMNS
             placeholders = ", ".join("?" for _ in columns)
             connection.execute(
-                f"INSERT INTO configurazione_tool ({', '.join(columns)}) "
+                f"INSERT INTO tool_configuration ({', '.join(columns)}) "
                 f"VALUES ({placeholders})",
                 (tool_id,) + requested,
             )
@@ -731,19 +741,19 @@ def save_evaluation_configuration(
     name: str,
     tolerance: float,
     strategy: str,
-    note: str,
+    notes: str,
 ) -> tuple[int, bool]:
-    """Inserisce la configurazione Liu-Haralick; restituisce ID e stato creato."""
+    """Inserisce la configurazione Liu-Haralick; restituisce ID e status creato."""
 
     database_path = database_path.resolve()
 
     with open_database(database_path) as connection:
         stored = connection.execute(
             """
-            SELECT id_config_valutazione, tolleranza_picco_s,
-                   strategia_matching, note
-            FROM configurazione_valutazione
-            WHERE nome = ?
+            SELECT evaluation_configuration_id, peak_tolerance_s,
+                   matching_strategy, notes
+            FROM evaluation_configuration
+            WHERE name = ?
             """,
             (name,),
         ).fetchone()
@@ -758,7 +768,7 @@ def save_evaluation_configuration(
                     abs_tol=1e-12,
                 )
                 and stored_strategy == strategy
-                and stored_note == note
+                and stored_note == notes
             )
             if not is_same:
                 raise ValueError(
@@ -768,15 +778,15 @@ def save_evaluation_configuration(
 
         configuration_id = connection.execute(
             """
-            INSERT INTO configurazione_valutazione (
-                nome, tolleranza_picco_s, strategia_matching, note
+            INSERT INTO evaluation_configuration (
+                name, peak_tolerance_s, matching_strategy, notes
             ) VALUES (?, ?, ?, ?)
             """,
             (
                 name,
                 tolerance,
                 strategy,
-                note,
+                notes,
             ),
         ).lastrowid
 
@@ -784,7 +794,7 @@ def save_evaluation_configuration(
 
 
 # Letture per esportazioni e grafici.
-EVALUATION_VIEWS = ("vista_confronto_eventi", "vista_metriche_valutazione")
+EVALUATION_VIEWS = ("event_comparison_view", "evaluation_metrics_view")
 
 
 def load_execution_times(database_path: Path) -> list[DatabaseRow]:
@@ -792,19 +802,19 @@ def load_execution_times(database_path: Path) -> list[DatabaseRow]:
     with open_database(database_path, read_only=True) as connection:
         connection.row_factory = sqlite3.Row
         return connection.execute("""
-            SELECT e.id_esecuzione_tool, e.id_segnale, ce.codice_scenario,
-                   t.nome AS nome_tool, ct.id_config_tool,
-                   ct.nome_configurazione, ct.versione_tool, ct.algoritmo,
-                   ct.frequenza_campionamento_hz, e.numero_ripetizione,
-                   e.tempo_esecuzione_ms, e.stato, e.data_inizio, e.data_fine,
-                   e.percorso_output, e.messaggio_errore
-            FROM esecuzione_tool AS e
-            JOIN configurazione_tool AS ct USING (id_config_tool)
-            JOIN tool_eda AS t USING (id_tool)
-            JOIN segnale_eda AS s USING (id_segnale)
-            JOIN generazione AS g USING (id_generazione)
-            JOIN configurazione_edart AS ce USING (id_config_edart)
-            ORDER BY ct.id_config_tool, e.id_segnale, e.numero_ripetizione
+            SELECT e.execution_id, e.signal_id, ce.scenario_code,
+                   t.name AS tool_name, ct.tool_configuration_id,
+                   ct.configuration_name, ct.tool_version, ct.algorithm,
+                   ct.sampling_rate_hz, e.repetition_number,
+                   e.execution_time_ms, e.status, e.started_at, e.finished_at,
+                   e.output_path, e.error_message
+            FROM tool_execution AS e
+            JOIN tool_configuration AS ct USING (tool_configuration_id)
+            JOIN eda_tool AS t USING (tool_id)
+            JOIN eda_signal AS s USING (signal_id)
+            JOIN generation AS g USING (generation_id)
+            JOIN edart_configuration AS ce USING (edart_configuration_id)
+            ORDER BY ct.tool_configuration_id, e.signal_id, e.repetition_number
             """).fetchall()
 
 
@@ -823,61 +833,61 @@ def load_report_evaluation(database_path: Path, evaluation_name: str | None = No
     with open_database(database_path, read_only=True) as connection:
         connection.row_factory = sqlite3.Row
         rows = connection.execute("""
-            SELECT DISTINCT c.id_config_valutazione, c.nome, c.tolleranza_picco_s
-            FROM configurazione_valutazione AS c
-            JOIN valutazione_esecuzione AS v USING (id_config_valutazione)
-            WHERE (? IS NULL OR c.nome = ?)
-            ORDER BY c.id_config_valutazione
+            SELECT DISTINCT c.evaluation_configuration_id, c.name, c.peak_tolerance_s
+            FROM evaluation_configuration AS c
+            JOIN execution_evaluation AS v USING (evaluation_configuration_id)
+            WHERE (? IS NULL OR c.name = ?)
+            ORDER BY c.evaluation_configuration_id
             """, (evaluation_name, evaluation_name)).fetchall()
     if len(rows) != 1:
         raise ValueError(
             "Serve una sola valutazione salvata: indicare --evaluation-name. "
-            "Configurazioni trovate: " + ", ".join(row["nome"] for row in rows)
+            "Configurazioni trovate: " + ", ".join(row["name"] for row in rows)
         )
     return rows[0]
 
 
 EXPORT_QUERY = """
 SELECT
-    m.id_valutazione,
-    m.id_segnale,
-    m.id_config_valutazione,
-    t.nome AS nome_tool,
-    ct.id_config_tool,
-    ct.frequenza_campionamento_hz,
-    e.tempo_esecuzione_ms,
-    ce.codice_scenario,
-    g.snr_effettivo_db,
-    g.numero_scr_effettivo,
-    g.numero_artefatti_effettivo,
-    m.numero_eventi_gt,
-    m.numero_eventi_tool,
-    m.veri_positivi,
-    m.falsi_positivi,
-    m.falsi_negativi,
-    m.precisione,
-    m.richiamo AS recall,
+    m.evaluation_id,
+    m.signal_id,
+    m.evaluation_configuration_id,
+    t.name AS tool_name,
+    ct.tool_configuration_id,
+    ct.sampling_rate_hz,
+    e.execution_time_ms,
+    ce.scenario_code,
+    g.effective_snr_db,
+    g.actual_scr_count,
+    g.actual_artifact_count,
+    m.ground_truth_event_count,
+    m.detected_event_count,
+    m.true_positives,
+    m.false_positives,
+    m.false_negatives,
+    m.precision,
+    m.recall AS recall,
     m.f1_score,
-    m.mae_picco_s,
-    m.rmse_picco_s,
-    m.bias_picco_s,
-    m.mae_ampiezza_us,
-    m.rmse_ampiezza_us,
-    m.bias_ampiezza_us
-FROM vista_metriche_valutazione AS m
-JOIN esecuzione_tool AS e
-    ON e.id_esecuzione_tool = m.id_esecuzione_tool
-JOIN configurazione_tool AS ct
-    ON ct.id_config_tool = e.id_config_tool
-JOIN tool_eda AS t
-    ON t.id_tool = ct.id_tool
-JOIN segnale_eda AS s
-    ON s.id_segnale = m.id_segnale
-JOIN generazione AS g
-    ON g.id_generazione = s.id_generazione
-JOIN configurazione_edart AS ce
-    ON ce.id_config_edart = g.id_config_edart
-ORDER BY t.nome, ce.codice_scenario, g.indice_generazione, m.id_valutazione
+    m.peak_mae_s,
+    m.peak_rmse_s,
+    m.peak_bias_s,
+    m.amplitude_mae_us,
+    m.amplitude_rmse_us,
+    m.amplitude_bias_us
+FROM evaluation_metrics_view AS m
+JOIN tool_execution AS e
+    ON e.execution_id = m.execution_id
+JOIN tool_configuration AS ct
+    ON ct.tool_configuration_id = e.tool_configuration_id
+JOIN eda_tool AS t
+    ON t.tool_id = ct.tool_id
+JOIN eda_signal AS s
+    ON s.signal_id = m.signal_id
+JOIN generation AS g
+    ON g.generation_id = s.generation_id
+JOIN edart_configuration AS ce
+    ON ce.edart_configuration_id = g.edart_configuration_id
+ORDER BY t.name, ce.scenario_code, g.generation_index, m.evaluation_id
 """
 
 
@@ -892,25 +902,25 @@ def load_evaluations(database_path: Path) -> list[DatabaseRow]:
 
 COUNT_QUERY = """
 SELECT
-    m.id_config_tool,
-    m.id_config_valutazione,
-    m.id_segnale,
-    g.id_config_edart,
-    t.nome AS nome_tool,
-    ct.algoritmo,
-    m.numero_eventi_gt,
-    m.numero_eventi_tool
-FROM vista_metriche_valutazione AS m
-JOIN segnale_eda AS s
-    ON s.id_segnale = m.id_segnale
-JOIN generazione AS g
-    ON g.id_generazione = s.id_generazione
-JOIN configurazione_tool AS ct ON ct.id_config_tool = m.id_config_tool
-JOIN tool_eda AS t ON t.id_tool = ct.id_tool
-JOIN configurazione_valutazione AS cv
-    ON cv.id_config_valutazione = m.id_config_valutazione
-WHERE cv.nome = ?
-ORDER BY m.id_config_tool, m.id_segnale
+    m.tool_configuration_id,
+    m.evaluation_configuration_id,
+    m.signal_id,
+    g.edart_configuration_id,
+    t.name AS tool_name,
+    ct.algorithm,
+    m.ground_truth_event_count,
+    m.detected_event_count
+FROM evaluation_metrics_view AS m
+JOIN eda_signal AS s
+    ON s.signal_id = m.signal_id
+JOIN generation AS g
+    ON g.generation_id = s.generation_id
+JOIN tool_configuration AS ct ON ct.tool_configuration_id = m.tool_configuration_id
+JOIN eda_tool AS t ON t.tool_id = ct.tool_id
+JOIN evaluation_configuration AS cv
+    ON cv.evaluation_configuration_id = m.evaluation_configuration_id
+WHERE cv.name = ?
+ORDER BY m.tool_configuration_id, m.signal_id
 """
 
 
@@ -925,35 +935,35 @@ def load_event_counts(database_path: Path, evaluation_name: str) -> list[Databas
 
 MATCHED_EVENT_PAIRS_QUERY = """
 SELECT
-    m.id_valutazione, v.id_config_valutazione, e.id_config_tool, e.id_segnale,
-    g.id_config_edart, ce.codice_scenario, ce.descrizione AS descrizione_scenario,
-    t.nome AS nome_tool, ct.algoritmo, e.numero_ripetizione,
-    ce.frequenza_campionamento_hz, cv.tolleranza_picco_s,
-    a.id_abbinamento, gt.id_evento_gt, et.id_evento_tool,
-    m.numero_evento_gt, m.numero_evento_tool,
+    m.evaluation_id, v.evaluation_configuration_id, e.tool_configuration_id, e.signal_id,
+    g.edart_configuration_id, ce.scenario_code, ce.description AS scenario_description,
+    t.name AS tool_name, ct.algorithm, e.repetition_number,
+    ce.sampling_rate_hz, cv.peak_tolerance_s,
+    a.match_id, gt.ground_truth_event_id, et.detected_event_id,
+    m.ground_truth_event_number, m.detected_event_number,
     m.peak_sample_gt, m.peak_sample_tool,
     m.amplitude_gt_us, m.amplitude_tool_us,
-    m.errore_picco_s, m.errore_ampiezza_us
-FROM vista_confronto_eventi AS m
-JOIN valutazione_esecuzione AS v USING (id_valutazione)
-JOIN esecuzione_tool AS e USING (id_esecuzione_tool)
-JOIN configurazione_tool AS ct USING (id_config_tool)
-JOIN tool_eda AS t USING (id_tool)
-JOIN configurazione_valutazione AS cv USING (id_config_valutazione)
-JOIN segnale_eda AS s ON s.id_segnale = e.id_segnale
-JOIN generazione AS g USING (id_generazione)
-JOIN configurazione_edart AS ce USING (id_config_edart)
-JOIN evento_scr_gt AS gt
-    ON gt.id_segnale = e.id_segnale AND gt.numero_evento = m.numero_evento_gt
-JOIN evento_scr_tool AS et
-    ON et.id_esecuzione_tool = e.id_esecuzione_tool
-    AND et.numero_evento = m.numero_evento_tool
-JOIN abbinamento_evento AS a
-    ON a.id_valutazione = v.id_valutazione
-    AND a.id_evento_gt = gt.id_evento_gt AND a.id_evento_tool = et.id_evento_tool
-WHERE cv.nome = ? AND e.stato = 'COMPLETATA'
-ORDER BY e.id_config_tool, g.id_config_edart, e.id_segnale,
-         e.numero_ripetizione, m.numero_evento_gt
+    m.peak_error_s, m.amplitude_error_us
+FROM event_comparison_view AS m
+JOIN execution_evaluation AS v USING (evaluation_id)
+JOIN tool_execution AS e USING (execution_id)
+JOIN tool_configuration AS ct USING (tool_configuration_id)
+JOIN eda_tool AS t USING (tool_id)
+JOIN evaluation_configuration AS cv USING (evaluation_configuration_id)
+JOIN eda_signal AS s ON s.signal_id = e.signal_id
+JOIN generation AS g USING (generation_id)
+JOIN edart_configuration AS ce USING (edart_configuration_id)
+JOIN ground_truth_scr_event AS gt
+    ON gt.signal_id = e.signal_id AND gt.event_number = m.ground_truth_event_number
+JOIN detected_scr_event AS et
+    ON et.execution_id = e.execution_id
+    AND et.event_number = m.detected_event_number
+JOIN event_match AS a
+    ON a.evaluation_id = v.evaluation_id
+    AND a.ground_truth_event_id = gt.ground_truth_event_id AND a.detected_event_id = et.detected_event_id
+WHERE cv.name = ? AND e.status = 'COMPLETED'
+ORDER BY e.tool_configuration_id, g.edart_configuration_id, e.signal_id,
+         e.repetition_number, m.ground_truth_event_number
 """
 
 
@@ -977,29 +987,29 @@ def load_matched_event_pairs(
 
 MEAN_MATCHED_AMPLITUDE_QUERY = """
 SELECT
-    v.id_valutazione,
-    e.id_config_tool,
-    v.id_config_valutazione,
-    e.id_segnale,
-    g.id_config_edart,
-    t.nome AS nome_tool,
-    ct.algoritmo,
-    COUNT(a.id_abbinamento) AS numero_coppie_scr,
-    AVG(gt.amplitude_gt_us) AS ampiezza_gt_media_us,
-    AVG(et.amplitude_us) AS ampiezza_tool_media_us
-FROM valutazione_esecuzione AS v
-JOIN esecuzione_tool AS e USING (id_esecuzione_tool)
-JOIN configurazione_tool AS ct USING (id_config_tool)
-JOIN tool_eda AS t USING (id_tool)
-JOIN configurazione_valutazione AS cv USING (id_config_valutazione)
-JOIN segnale_eda AS s ON s.id_segnale = e.id_segnale
-JOIN generazione AS g USING (id_generazione)
-LEFT JOIN abbinamento_evento AS a USING (id_valutazione)
-LEFT JOIN evento_scr_gt AS gt USING (id_evento_gt)
-LEFT JOIN evento_scr_tool AS et USING (id_evento_tool)
-WHERE cv.nome = ? AND e.stato = 'COMPLETATA'
-GROUP BY v.id_valutazione
-ORDER BY e.id_config_tool, e.id_segnale, e.numero_ripetizione
+    v.evaluation_id,
+    e.tool_configuration_id,
+    v.evaluation_configuration_id,
+    e.signal_id,
+    g.edart_configuration_id,
+    t.name AS tool_name,
+    ct.algorithm,
+    COUNT(a.match_id) AS matched_scr_count,
+    AVG(gt.amplitude_gt_us) AS mean_gt_amplitude_us,
+    AVG(et.amplitude_us) AS mean_tool_amplitude_us
+FROM execution_evaluation AS v
+JOIN tool_execution AS e USING (execution_id)
+JOIN tool_configuration AS ct USING (tool_configuration_id)
+JOIN eda_tool AS t USING (tool_id)
+JOIN evaluation_configuration AS cv USING (evaluation_configuration_id)
+JOIN eda_signal AS s ON s.signal_id = e.signal_id
+JOIN generation AS g USING (generation_id)
+LEFT JOIN event_match AS a USING (evaluation_id)
+LEFT JOIN ground_truth_scr_event AS gt USING (ground_truth_event_id)
+LEFT JOIN detected_scr_event AS et USING (detected_event_id)
+WHERE cv.name = ? AND e.status = 'COMPLETED'
+GROUP BY v.evaluation_id
+ORDER BY e.tool_configuration_id, e.signal_id, e.repetition_number
 """
 
 
@@ -1009,7 +1019,7 @@ def load_mean_matched_amplitudes(
 ) -> list[DatabaseRow]:
     """Legge le ampiezze medie delle stesse SCR abbinate, per segnale e tool.
 
-    Le valutazioni senza match hanno numero_coppie_scr = 0 e medie NULL.
+    Le valutazioni senza match hanno matched_scr_count = 0 e medie NULL.
     """
 
     with open_database(database_path, read_only=True) as connection:
@@ -1022,36 +1032,36 @@ def load_mean_matched_amplitudes(
 
 CONFIGURATION_QUERY = """
 SELECT
-    ct.id_config_tool,
-    t.nome AS nome_tool,
-    ct.algoritmo,
-    ct.nome_configurazione,
-    ct.versione_tool
-FROM configurazione_tool AS ct
-JOIN tool_eda AS t ON t.id_tool = ct.id_tool
-ORDER BY t.nome, ct.id_config_tool
+    ct.tool_configuration_id,
+    t.name AS tool_name,
+    ct.algorithm,
+    ct.configuration_name,
+    ct.tool_version
+FROM tool_configuration AS ct
+JOIN eda_tool AS t ON t.tool_id = ct.tool_id
+ORDER BY t.name, ct.tool_configuration_id
 """
 
 
 SCENARIO_QUERY = """
-SELECT id_config_edart, codice_scenario, descrizione
-FROM configurazione_edart
-ORDER BY id_config_edart
+SELECT edart_configuration_id, scenario_code, description
+FROM edart_configuration
+ORDER BY edart_configuration_id
 """
 
 
 METRICS_QUERY = """
 SELECT
-    m.id_config_tool,
-    ce.id_config_edart,
+    m.tool_configuration_id,
+    ce.edart_configuration_id,
     m.f1_score,
-    m.precisione AS ppv
-FROM vista_metriche_valutazione AS m
-JOIN segnale_eda AS s ON s.id_segnale = m.id_segnale
-JOIN generazione AS g ON g.id_generazione = s.id_generazione
-JOIN configurazione_edart AS ce ON ce.id_config_edart = g.id_config_edart
-WHERE m.id_config_valutazione = ?
-ORDER BY m.id_config_tool, ce.id_config_edart, m.id_valutazione
+    m.precision AS ppv
+FROM evaluation_metrics_view AS m
+JOIN eda_signal AS s ON s.signal_id = m.signal_id
+JOIN generation AS g ON g.generation_id = s.generation_id
+JOIN edart_configuration AS ce ON ce.edart_configuration_id = g.edart_configuration_id
+WHERE m.evaluation_configuration_id = ?
+ORDER BY m.tool_configuration_id, ce.edart_configuration_id, m.evaluation_id
 """
 
 
@@ -1066,9 +1076,9 @@ def load_performance_metrics(
 
         evaluation = connection.execute(
             """
-            SELECT id_config_valutazione
-            FROM configurazione_valutazione
-            WHERE nome = ?
+            SELECT evaluation_configuration_id
+            FROM evaluation_configuration
+            WHERE name = ?
             """,
             (evaluation_name,),
         ).fetchone()
@@ -1080,7 +1090,7 @@ def load_performance_metrics(
         configurations = connection.execute(CONFIGURATION_QUERY).fetchall()
         scenarios = connection.execute(SCENARIO_QUERY).fetchall()
         metric_rows = connection.execute(
-            METRICS_QUERY, (evaluation["id_config_valutazione"],)
+            METRICS_QUERY, (evaluation["evaluation_configuration_id"],)
         ).fetchall()
     return configurations, scenarios, metric_rows
 
@@ -1123,23 +1133,23 @@ def load_saved_matchings(
     with open_database(database_path, read_only=True) as connection:
         evaluations = connection.execute(
             """
-            SELECT v.id_valutazione, e.id_segnale, e.id_config_tool,
-                   t.codice_tool, t.nome, ct.algoritmo, e.numero_ripetizione,
-                   cv.tolleranza_picco_s, e.id_esecuzione_tool,
-                   cv.id_config_valutazione, g.id_config_edart,
-                   ce.frequenza_campionamento_hz
-            FROM valutazione_esecuzione AS v
-            JOIN esecuzione_tool AS e USING (id_esecuzione_tool)
-            JOIN configurazione_tool AS ct USING (id_config_tool)
-            JOIN tool_eda AS t USING (id_tool)
-            JOIN configurazione_valutazione AS cv USING (id_config_valutazione)
-            JOIN segnale_eda AS s ON s.id_segnale = e.id_segnale
-            JOIN generazione AS g ON g.id_generazione = s.id_generazione
-            JOIN configurazione_edart AS ce USING (id_config_edart)
-            WHERE cv.nome = ? AND e.stato = 'COMPLETATA'
-              AND (? IS NULL OR e.id_segnale = ?)
-              AND (? IS NULL OR e.id_config_tool = ?)
-            ORDER BY e.id_segnale, e.id_config_tool, e.numero_ripetizione
+            SELECT v.evaluation_id, e.signal_id, e.tool_configuration_id,
+                   t.tool_code, t.name, ct.algorithm, e.repetition_number,
+                   cv.peak_tolerance_s, e.execution_id,
+                   cv.evaluation_configuration_id, g.edart_configuration_id,
+                   ce.sampling_rate_hz
+            FROM execution_evaluation AS v
+            JOIN tool_execution AS e USING (execution_id)
+            JOIN tool_configuration AS ct USING (tool_configuration_id)
+            JOIN eda_tool AS t USING (tool_id)
+            JOIN evaluation_configuration AS cv USING (evaluation_configuration_id)
+            JOIN eda_signal AS s ON s.signal_id = e.signal_id
+            JOIN generation AS g ON g.generation_id = s.generation_id
+            JOIN edart_configuration AS ce USING (edart_configuration_id)
+            WHERE cv.name = ? AND e.status = 'COMPLETED'
+              AND (? IS NULL OR e.signal_id = ?)
+              AND (? IS NULL OR e.tool_configuration_id = ?)
+            ORDER BY e.signal_id, e.tool_configuration_id, e.repetition_number
             """,
             (
                 evaluation_name,
@@ -1159,25 +1169,25 @@ def load_saved_matchings(
         for row in evaluations:
             gt_rows = connection.execute(
                 """
-                SELECT id_evento_gt, numero_evento, peak_sample_gt
-                FROM evento_scr_gt WHERE id_segnale = ?
-                ORDER BY numero_evento
+                SELECT ground_truth_event_id, event_number, peak_sample_gt
+                FROM ground_truth_scr_event WHERE signal_id = ?
+                ORDER BY event_number
                 """,
                 (row[1],),
             ).fetchall()
             tool_rows = connection.execute(
                 """
-                SELECT id_evento_tool, numero_evento, peak_sample
-                FROM evento_scr_tool WHERE id_esecuzione_tool = ?
-                ORDER BY numero_evento
+                SELECT detected_event_id, event_number, peak_sample
+                FROM detected_scr_event WHERE execution_id = ?
+                ORDER BY event_number
                 """,
                 (row[8],),
             ).fetchall()
             pairs = connection.execute(
                 """
-                SELECT id_evento_gt, id_evento_tool
-                FROM abbinamento_evento WHERE id_valutazione = ?
-                ORDER BY id_evento_gt, id_evento_tool
+                SELECT ground_truth_event_id, detected_event_id
+                FROM event_match WHERE evaluation_id = ?
+                ORDER BY ground_truth_event_id, detected_event_id
                 """,
                 (row[0],),
             ).fetchall()
@@ -1227,10 +1237,10 @@ def recalculate_evaluations(
         connection.execute("BEGIN IMMEDIATE")
         configuration = connection.execute(
             """
-            SELECT id_config_valutazione, tolleranza_picco_s,
-                   strategia_matching
-            FROM configurazione_valutazione
-            WHERE nome = ?
+            SELECT evaluation_configuration_id, peak_tolerance_s,
+                   matching_strategy
+            FROM evaluation_configuration
+            WHERE name = ?
             """,
             (configuration_name,),
         ).fetchone()
@@ -1246,18 +1256,18 @@ def recalculate_evaluations(
             raise ValueError(f"Strategia di matching non supportata: {strategy}")
 
         executions = connection.execute("""
-            SELECT e.id_esecuzione_tool, e.id_segnale,
-                   ce.frequenza_campionamento_hz
-            FROM esecuzione_tool AS e
-            JOIN segnale_eda AS s ON s.id_segnale = e.id_segnale
-            JOIN generazione AS g ON g.id_generazione = s.id_generazione
-            JOIN configurazione_edart AS ce
-                ON ce.id_config_edart = g.id_config_edart
-            JOIN configurazione_tool AS ct
-                ON ct.id_config_tool = e.id_config_tool
-            JOIN tool_eda AS t ON t.id_tool = ct.id_tool
-            WHERE e.stato = 'COMPLETATA'
-            ORDER BY t.codice_tool, e.id_segnale, e.numero_ripetizione
+            SELECT e.execution_id, e.signal_id,
+                   ce.sampling_rate_hz
+            FROM tool_execution AS e
+            JOIN eda_signal AS s ON s.signal_id = e.signal_id
+            JOIN generation AS g ON g.generation_id = s.generation_id
+            JOIN edart_configuration AS ce
+                ON ce.edart_configuration_id = g.edart_configuration_id
+            JOIN tool_configuration AS ct
+                ON ct.tool_configuration_id = e.tool_configuration_id
+            JOIN eda_tool AS t ON t.tool_id = ct.tool_id
+            WHERE e.status = 'COMPLETED'
+            ORDER BY t.tool_code, e.signal_id, e.repetition_number
             """).fetchall()
         if not executions:
             raise RuntimeError("Nessuna esecuzione tool completata da valutare.")
@@ -1265,19 +1275,19 @@ def recalculate_evaluations(
         for execution_id, signal_id, sampling_rate_hz in executions:
             ground_truth = connection.execute(
                 """
-                SELECT id_evento_gt, peak_sample_gt
-                FROM evento_scr_gt
-                WHERE id_segnale = ?
-                ORDER BY numero_evento
+                SELECT ground_truth_event_id, peak_sample_gt
+                FROM ground_truth_scr_event
+                WHERE signal_id = ?
+                ORDER BY event_number
                 """,
                 (signal_id,),
             ).fetchall()
             detections = connection.execute(
                 """
-                SELECT id_evento_tool, peak_sample
-                FROM evento_scr_tool
-                WHERE id_esecuzione_tool = ?
-                ORDER BY numero_evento
+                SELECT detected_event_id, peak_sample
+                FROM detected_scr_event
+                WHERE execution_id = ?
+                ORDER BY event_number
                 """,
                 (execution_id,),
             ).fetchall()
@@ -1291,17 +1301,17 @@ def recalculate_evaluations(
 
             evaluation = connection.execute(
                 """
-                SELECT id_valutazione
-                FROM valutazione_esecuzione
-                WHERE id_esecuzione_tool = ? AND id_config_valutazione = ?
+                SELECT evaluation_id
+                FROM execution_evaluation
+                WHERE execution_id = ? AND evaluation_configuration_id = ?
                 """,
                 (execution_id, configuration_id),
             ).fetchone()
             if evaluation is None:
                 evaluation_id = connection.execute(
                     """
-                    INSERT INTO valutazione_esecuzione (
-                        id_esecuzione_tool, id_config_valutazione
+                    INSERT INTO execution_evaluation (
+                        execution_id, evaluation_configuration_id
                     ) VALUES (?, ?)
                     """,
                     (execution_id, configuration_id),
@@ -1309,22 +1319,22 @@ def recalculate_evaluations(
             else:
                 evaluation_id = int(evaluation[0])
                 connection.execute(
-                    "DELETE FROM abbinamento_evento WHERE id_valutazione = ?",
+                    "DELETE FROM event_match WHERE evaluation_id = ?",
                     (evaluation_id,),
                 )
                 connection.execute(
                     """
-                    UPDATE valutazione_esecuzione
-                    SET data_valutazione = CURRENT_TIMESTAMP
-                    WHERE id_valutazione = ?
+                    UPDATE execution_evaluation
+                    SET evaluated_at = CURRENT_TIMESTAMP
+                    WHERE evaluation_id = ?
                     """,
                     (evaluation_id,),
                 )
 
             connection.executemany(
                 """
-                INSERT INTO abbinamento_evento (
-                    id_valutazione, id_evento_gt, id_evento_tool
+                INSERT INTO event_match (
+                    evaluation_id, ground_truth_event_id, detected_event_id
                 ) VALUES (?, ?, ?)
                 """,
                 [(evaluation_id, gt_id, tool_id) for gt_id, tool_id in pairs],
@@ -1342,30 +1352,30 @@ def load_dataset_characteristics(
         if connection.execute("PRAGMA foreign_key_check").fetchall():
             raise ValueError("Il database contiene violazioni delle chiavi esterne.")
         signals = connection.execute("""
-            SELECT s.id_segnale, s.numero_campioni, g.id_generazione,
-                   g.numero_scr_effettivo, c.id_config_edart, c.codice_scenario,
-                   c.descrizione, c.durata_s, c.frequenza_campionamento_hz,
-                   g.seed, g.indice_generazione, g.numero_artefatti_effettivo,
-                   c.lambda_scr_s, c.lambda_art_s, c.snr_target_db,
-                   g.snr_effettivo_db, g.stato,
-                   COUNT(e.id_evento_gt) AS numero_picchi_gt
-            FROM segnale_eda AS s
-            JOIN generazione AS g USING (id_generazione)
-            JOIN configurazione_edart AS c USING (id_config_edart)
-            LEFT JOIN evento_scr_gt AS e USING (id_segnale)
-            WHERE g.stato = 'COMPLETATA'
-            GROUP BY s.id_segnale
-            ORDER BY c.id_config_edart, s.id_segnale
+            SELECT s.signal_id, s.sample_count, g.generation_id,
+                   g.actual_scr_count, c.edart_configuration_id, c.scenario_code,
+                   c.description, c.duration_s, c.sampling_rate_hz,
+                   g.seed, g.generation_index, g.actual_artifact_count,
+                   c.lambda_scr_s, c.lambda_art_s, c.target_snr_db,
+                   g.effective_snr_db, g.status,
+                   COUNT(e.ground_truth_event_id) AS ground_truth_peak_count
+            FROM eda_signal AS s
+            JOIN generation AS g USING (generation_id)
+            JOIN edart_configuration AS c USING (edart_configuration_id)
+            LEFT JOIN ground_truth_scr_event AS e USING (signal_id)
+            WHERE g.status = 'COMPLETED'
+            GROUP BY s.signal_id
+            ORDER BY c.edart_configuration_id, s.signal_id
             """).fetchall()
         events = connection.execute("""
-            SELECT e.id_evento_gt, e.id_segnale, e.numero_evento,
+            SELECT e.ground_truth_event_id, e.signal_id, e.event_number,
                    e.peak_sample_gt, e.amplitude_gt_us,
                    e.driver_sample, e.onset_sample_gt
-            FROM evento_scr_gt AS e
-            JOIN segnale_eda AS s USING (id_segnale)
-            JOIN generazione AS g USING (id_generazione)
-            WHERE g.stato = 'COMPLETATA'
-            ORDER BY e.id_segnale, e.numero_evento
+            FROM ground_truth_scr_event AS e
+            JOIN eda_signal AS s USING (signal_id)
+            JOIN generation AS g USING (generation_id)
+            WHERE g.status = 'COMPLETED'
+            ORDER BY e.signal_id, e.event_number
             """).fetchall()
     return signals, events
 
@@ -1377,41 +1387,41 @@ def load_dataset_validation_data(database_path: Path) -> dict[str, Any]:
     with open_database(database_path, read_only=True) as connection:
         return {
             "configurations": connection.execute("""
-                SELECT id_config_edart, codice_scenario, numero_segnali_previsti,
-                       frequenza_campionamento_hz, snr_target_db, lambda_art_s
-                FROM configurazione_edart ORDER BY id_config_edart
+                SELECT edart_configuration_id, scenario_code, planned_signal_count,
+                       sampling_rate_hz, target_snr_db, lambda_art_s
+                FROM edart_configuration ORDER BY edart_configuration_id
                 """).fetchall(),
             "generations": connection.execute("""
-                SELECT g.id_generazione, g.id_config_edart, g.indice_generazione,
-                       g.stato, g.snr_effettivo_db, g.numero_scr_effettivo,
-                       g.numero_artefatti_effettivo, s.id_segnale,
-                       s.numero_campioni, s.percorso_file, s.percorso_immagine
-                FROM generazione AS g
-                LEFT JOIN segnale_eda AS s USING (id_generazione)
-                ORDER BY g.id_generazione
+                SELECT g.generation_id, g.edart_configuration_id, g.generation_index,
+                       g.status, g.effective_snr_db, g.actual_scr_count,
+                       g.actual_artifact_count, s.signal_id,
+                       s.sample_count, s.file_path, s.image_path
+                FROM generation AS g
+                LEFT JOIN eda_signal AS s USING (generation_id)
+                ORDER BY g.generation_id
                 """).fetchall(),
             "foreign_key_violations": connection.execute(
                 "PRAGMA foreign_key_check"
             ).fetchall(),
             "events": connection.execute(
-                "SELECT id_segnale, driver_sample, peak_sample_gt FROM evento_scr_gt "
-                "ORDER BY id_segnale, numero_evento"
+                "SELECT signal_id, driver_sample, peak_sample_gt FROM ground_truth_scr_event "
+                "ORDER BY signal_id, event_number"
             ).fetchall(),
         }
 
 
 REQUIRED_TOOL_TABLES = {
-    "tool_eda",
-    "configurazione_tool",
-    "esecuzione_tool",
-    "evento_scr_tool",
-    "configurazione_valutazione",
-    "valutazione_esecuzione",
-    "abbinamento_evento",
+    "eda_tool",
+    "tool_configuration",
+    "tool_execution",
+    "detected_scr_event",
+    "evaluation_configuration",
+    "execution_evaluation",
+    "event_match",
 }
 
 
-REQUIRED_TOOL_VIEWS = {"vista_confronto_eventi", "vista_metriche_valutazione"}
+REQUIRED_TOOL_VIEWS = {"event_comparison_view", "evaluation_metrics_view"}
 
 
 def load_tool_validation_data(database_path: Path) -> dict[str, Any]:
@@ -1431,49 +1441,49 @@ def load_tool_validation_data(database_path: Path) -> dict[str, Any]:
         foreign_key_violations = connection.execute(
             "PRAGMA foreign_key_check"
         ).fetchall()
-        tool_codes = connection.execute("SELECT codice_tool FROM tool_eda").fetchall()
+        tool_codes = connection.execute("SELECT tool_code FROM eda_tool").fetchall()
         event_columns = connection.execute(
-            "PRAGMA table_info(evento_scr_tool)"
+            "PRAGMA table_info(detected_scr_event)"
         ).fetchall()
         configurations = connection.execute("""
-            SELECT id_config_tool, parametri_json, ambiente_json
-            FROM configurazione_tool
+            SELECT tool_configuration_id, parameters_json, environment_json
+            FROM tool_configuration
             """).fetchall()
         events = connection.execute("""
-            SELECT et.id_esecuzione_tool, et.numero_evento, et.peak_sample,
-                   s.numero_campioni
-            FROM evento_scr_tool AS et
-            JOIN esecuzione_tool AS e
-                ON e.id_esecuzione_tool = et.id_esecuzione_tool
-            JOIN segnale_eda AS s ON s.id_segnale = e.id_segnale
-            ORDER BY et.id_esecuzione_tool, et.numero_evento
+            SELECT et.execution_id, et.event_number, et.peak_sample,
+                   s.sample_count
+            FROM detected_scr_event AS et
+            JOIN tool_execution AS e
+                ON e.execution_id = et.execution_id
+            JOIN eda_signal AS s ON s.signal_id = e.signal_id
+            ORDER BY et.execution_id, et.event_number
             """).fetchall()
         incoherent_matches = connection.execute("""
-            SELECT a.id_abbinamento
-            FROM abbinamento_evento AS a
-            JOIN valutazione_esecuzione AS v
-                ON v.id_valutazione = a.id_valutazione
-            JOIN configurazione_valutazione AS cv
-                ON cv.id_config_valutazione = v.id_config_valutazione
-            JOIN esecuzione_tool AS e
-                ON e.id_esecuzione_tool = v.id_esecuzione_tool
-            JOIN segnale_eda AS s ON s.id_segnale = e.id_segnale
-            JOIN generazione AS g ON g.id_generazione = s.id_generazione
-            JOIN configurazione_edart AS ce
-                ON ce.id_config_edart = g.id_config_edart
-            JOIN evento_scr_tool AS et
-                ON et.id_evento_tool = a.id_evento_tool
-            JOIN evento_scr_gt AS gt ON gt.id_evento_gt = a.id_evento_gt
-            WHERE et.id_esecuzione_tool <> e.id_esecuzione_tool
-               OR gt.id_segnale <> e.id_segnale
+            SELECT a.match_id
+            FROM event_match AS a
+            JOIN execution_evaluation AS v
+                ON v.evaluation_id = a.evaluation_id
+            JOIN evaluation_configuration AS cv
+                ON cv.evaluation_configuration_id = v.evaluation_configuration_id
+            JOIN tool_execution AS e
+                ON e.execution_id = v.execution_id
+            JOIN eda_signal AS s ON s.signal_id = e.signal_id
+            JOIN generation AS g ON g.generation_id = s.generation_id
+            JOIN edart_configuration AS ce
+                ON ce.edart_configuration_id = g.edart_configuration_id
+            JOIN detected_scr_event AS et
+                ON et.detected_event_id = a.detected_event_id
+            JOIN ground_truth_scr_event AS gt ON gt.ground_truth_event_id = a.ground_truth_event_id
+            WHERE et.execution_id <> e.execution_id
+               OR gt.signal_id <> e.signal_id
                OR ABS(et.peak_sample - gt.peak_sample_gt)
-                    / ce.frequenza_campionamento_hz > cv.tolleranza_picco_s
+                    / ce.sampling_rate_hz > cv.peak_tolerance_s
             """).fetchall()
         metrics = connection.execute("""
-            SELECT id_valutazione, numero_eventi_gt, numero_eventi_tool,
-                   veri_positivi, falsi_positivi, falsi_negativi,
-                   precisione, richiamo, f1_score
-            FROM vista_metriche_valutazione
+            SELECT evaluation_id, ground_truth_event_count, detected_event_count,
+                   true_positives, false_positives, false_negatives,
+                   precision, recall, f1_score
+            FROM evaluation_metrics_view
             """).fetchall()
         counts = {
             table: connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]

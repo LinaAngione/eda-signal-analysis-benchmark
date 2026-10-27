@@ -33,7 +33,7 @@ from EDArt_python.EDArt import EDArt
 class SCREventGroundTruth:
     """Ground truth di una singola risposta SCR sintetica."""
 
-    numero_evento: int
+    event_number: int
     driver_sample: int
     onset_sample_gt: int
     peak_sample_gt: int
@@ -112,7 +112,7 @@ class EDArtExtended:
             # Normalizza l'impulso per ottenere l'ampiezza teorica della SCR.
             smna[driver_sample] = amplitude / peak_height
             events.append(SCREventGroundTruth(
-                numero_evento=len(events) + 1,
+                event_number=len(events) + 1,
                 driver_sample=driver_sample,
                 onset_sample_gt=driver_sample,
                 peak_sample_gt=peak_sample,

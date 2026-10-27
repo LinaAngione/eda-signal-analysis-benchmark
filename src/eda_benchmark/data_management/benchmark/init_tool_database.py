@@ -18,402 +18,402 @@ from eda_benchmark.data_management.function_db.function_db import (  # noqa: E40
 )
 
 REQUIRED_BASE_TABLES = {
-    "configurazione_edart",
-    "generazione",
-    "segnale_eda",
-    "evento_scr_gt",
+    "edart_configuration",
+    "generation",
+    "eda_signal",
+    "ground_truth_scr_event",
 }
 
 
 TOOL_SCHEMA_SQL = """
-CREATE TABLE IF NOT EXISTS tool_eda (
-    id_tool INTEGER PRIMARY KEY,
-    codice_tool TEXT NOT NULL UNIQUE
-        CHECK (length(trim(codice_tool)) > 0),
-    nome TEXT NOT NULL UNIQUE
-        CHECK (length(trim(nome)) > 0),
-    linguaggio TEXT NOT NULL
-        CHECK (length(trim(linguaggio)) > 0),
-    descrizione TEXT
+CREATE TABLE IF NOT EXISTS eda_tool (
+    tool_id INTEGER PRIMARY KEY,
+    tool_code TEXT NOT NULL UNIQUE
+        CHECK (length(trim(tool_code)) > 0),
+    name TEXT NOT NULL UNIQUE
+        CHECK (length(trim(name)) > 0),
+    language TEXT NOT NULL
+        CHECK (length(trim(language)) > 0),
+    description TEXT
 );
 
-CREATE TABLE IF NOT EXISTS configurazione_tool (
-    id_config_tool INTEGER PRIMARY KEY,
-    id_tool INTEGER NOT NULL,
-    nome_configurazione TEXT NOT NULL
-        CHECK (length(trim(nome_configurazione)) > 0),
-    versione_tool TEXT NOT NULL
-        CHECK (length(trim(versione_tool)) > 0),
-    algoritmo TEXT NOT NULL
-        CHECK (length(trim(algoritmo)) > 0),
-    frequenza_campionamento_hz REAL NOT NULL
-        CHECK (frequenza_campionamento_hz > 0),
-    campo_picco TEXT NOT NULL
-        CHECK (length(trim(campo_picco)) > 0),
-    campo_ampiezza TEXT NOT NULL
-        CHECK (length(trim(campo_ampiezza)) > 0),
-    parametri_json TEXT NOT NULL DEFAULT '{}'
-        CHECK (json_valid(parametri_json) AND json_type(parametri_json) = 'object'),
-    ambiente_json TEXT NOT NULL DEFAULT '{}'
-        CHECK (json_valid(ambiente_json) AND json_type(ambiente_json) = 'object'),
-    data_registrazione TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    note TEXT,
-    FOREIGN KEY (id_tool)
-        REFERENCES tool_eda (id_tool)
+CREATE TABLE IF NOT EXISTS tool_configuration (
+    tool_configuration_id INTEGER PRIMARY KEY,
+    tool_id INTEGER NOT NULL,
+    configuration_name TEXT NOT NULL
+        CHECK (length(trim(configuration_name)) > 0),
+    tool_version TEXT NOT NULL
+        CHECK (length(trim(tool_version)) > 0),
+    algorithm TEXT NOT NULL
+        CHECK (length(trim(algorithm)) > 0),
+    sampling_rate_hz REAL NOT NULL
+        CHECK (sampling_rate_hz > 0),
+    peak_field TEXT NOT NULL
+        CHECK (length(trim(peak_field)) > 0),
+    amplitude_field TEXT NOT NULL
+        CHECK (length(trim(amplitude_field)) > 0),
+    parameters_json TEXT NOT NULL DEFAULT '{}'
+        CHECK (json_valid(parameters_json) AND json_type(parameters_json) = 'object'),
+    environment_json TEXT NOT NULL DEFAULT '{}'
+        CHECK (json_valid(environment_json) AND json_type(environment_json) = 'object'),
+    registered_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    notes TEXT,
+    FOREIGN KEY (tool_id)
+        REFERENCES eda_tool (tool_id)
         ON UPDATE CASCADE ON DELETE RESTRICT,
-    UNIQUE (id_tool, nome_configurazione, versione_tool, algoritmo)
+    UNIQUE (tool_id, configuration_name, tool_version, algorithm)
 );
 
-CREATE TABLE IF NOT EXISTS esecuzione_tool (
-    id_esecuzione_tool INTEGER PRIMARY KEY,
-    id_segnale INTEGER NOT NULL,
-    id_config_tool INTEGER NOT NULL,
-    numero_ripetizione INTEGER NOT NULL DEFAULT 1
-        CHECK (numero_ripetizione > 0),
-    data_inizio TEXT NOT NULL,
-    data_fine TEXT,
-    tempo_esecuzione_ms REAL
-        CHECK (tempo_esecuzione_ms IS NULL OR tempo_esecuzione_ms >= 0),
-    stato TEXT NOT NULL
-        CHECK (stato IN ('IN_CORSO', 'COMPLETATA', 'FALLITA')),
-    percorso_output TEXT
-        CHECK (percorso_output IS NULL OR length(trim(percorso_output)) > 0),
-    messaggio_errore TEXT,
-    FOREIGN KEY (id_segnale)
-        REFERENCES segnale_eda (id_segnale)
+CREATE TABLE IF NOT EXISTS tool_execution (
+    execution_id INTEGER PRIMARY KEY,
+    signal_id INTEGER NOT NULL,
+    tool_configuration_id INTEGER NOT NULL,
+    repetition_number INTEGER NOT NULL DEFAULT 1
+        CHECK (repetition_number > 0),
+    started_at TEXT NOT NULL,
+    finished_at TEXT,
+    execution_time_ms REAL
+        CHECK (execution_time_ms IS NULL OR execution_time_ms >= 0),
+    status TEXT NOT NULL
+        CHECK (status IN ('IN_PROGRESS', 'COMPLETED', 'FAILED')),
+    output_path TEXT
+        CHECK (output_path IS NULL OR length(trim(output_path)) > 0),
+    error_message TEXT,
+    FOREIGN KEY (signal_id)
+        REFERENCES eda_signal (signal_id)
         ON UPDATE CASCADE ON DELETE CASCADE,
-    FOREIGN KEY (id_config_tool)
-        REFERENCES configurazione_tool (id_config_tool)
+    FOREIGN KEY (tool_configuration_id)
+        REFERENCES tool_configuration (tool_configuration_id)
         ON UPDATE CASCADE ON DELETE RESTRICT,
-    UNIQUE (id_segnale, id_config_tool, numero_ripetizione),
+    UNIQUE (signal_id, tool_configuration_id, repetition_number),
     CHECK (
-        (stato = 'IN_CORSO' AND data_fine IS NULL)
-        OR (stato IN ('COMPLETATA', 'FALLITA') AND data_fine IS NOT NULL)
+        (status = 'IN_PROGRESS' AND finished_at IS NULL)
+        OR (status IN ('COMPLETED', 'FAILED') AND finished_at IS NOT NULL)
     ),
-    CHECK (stato <> 'COMPLETATA' OR tempo_esecuzione_ms IS NOT NULL),
+    CHECK (status <> 'COMPLETED' OR execution_time_ms IS NOT NULL),
     CHECK (
-        stato <> 'FALLITA'
-        OR (messaggio_errore IS NOT NULL AND length(trim(messaggio_errore)) > 0)
+        status <> 'FAILED'
+        OR (error_message IS NOT NULL AND length(trim(error_message)) > 0)
     )
 );
 
-CREATE TABLE IF NOT EXISTS evento_scr_tool (
-    id_evento_tool INTEGER PRIMARY KEY,
-    id_esecuzione_tool INTEGER NOT NULL,
-    numero_evento INTEGER NOT NULL CHECK (numero_evento > 0),
+CREATE TABLE IF NOT EXISTS detected_scr_event (
+    detected_event_id INTEGER PRIMARY KEY,
+    execution_id INTEGER NOT NULL,
+    event_number INTEGER NOT NULL CHECK (event_number > 0),
     peak_sample INTEGER NOT NULL CHECK (peak_sample >= 0),
     amplitude_us REAL NOT NULL CHECK (amplitude_us > 0),
-    dati_originali_json TEXT NOT NULL DEFAULT '{}'
+    original_data_json TEXT NOT NULL DEFAULT '{}'
         CHECK (
-            json_valid(dati_originali_json)
-            AND json_type(dati_originali_json) = 'object'
+            json_valid(original_data_json)
+            AND json_type(original_data_json) = 'object'
         ),
-    FOREIGN KEY (id_esecuzione_tool)
-        REFERENCES esecuzione_tool (id_esecuzione_tool)
+    FOREIGN KEY (execution_id)
+        REFERENCES tool_execution (execution_id)
         ON UPDATE CASCADE ON DELETE CASCADE,
-    UNIQUE (id_esecuzione_tool, numero_evento),
-    UNIQUE (id_esecuzione_tool, peak_sample)
+    UNIQUE (execution_id, event_number),
+    UNIQUE (execution_id, peak_sample)
 );
 
-CREATE TABLE IF NOT EXISTS configurazione_valutazione (
-    id_config_valutazione INTEGER PRIMARY KEY,
-    nome TEXT NOT NULL UNIQUE CHECK (length(trim(nome)) > 0),
-    tolleranza_picco_s REAL NOT NULL CHECK (tolleranza_picco_s >= 0),
-    strategia_matching TEXT NOT NULL
-        CHECK (length(trim(strategia_matching)) > 0),
-    data_registrazione TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    note TEXT
+CREATE TABLE IF NOT EXISTS evaluation_configuration (
+    evaluation_configuration_id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE CHECK (length(trim(name)) > 0),
+    peak_tolerance_s REAL NOT NULL CHECK (peak_tolerance_s >= 0),
+    matching_strategy TEXT NOT NULL
+        CHECK (length(trim(matching_strategy)) > 0),
+    registered_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    notes TEXT
 );
 
-CREATE TABLE IF NOT EXISTS valutazione_esecuzione (
-    id_valutazione INTEGER PRIMARY KEY,
-    id_esecuzione_tool INTEGER NOT NULL,
-    id_config_valutazione INTEGER NOT NULL,
-    data_valutazione TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (id_esecuzione_tool)
-        REFERENCES esecuzione_tool (id_esecuzione_tool)
+CREATE TABLE IF NOT EXISTS execution_evaluation (
+    evaluation_id INTEGER PRIMARY KEY,
+    execution_id INTEGER NOT NULL,
+    evaluation_configuration_id INTEGER NOT NULL,
+    evaluated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (execution_id)
+        REFERENCES tool_execution (execution_id)
         ON UPDATE CASCADE ON DELETE CASCADE,
-    FOREIGN KEY (id_config_valutazione)
-        REFERENCES configurazione_valutazione (id_config_valutazione)
+    FOREIGN KEY (evaluation_configuration_id)
+        REFERENCES evaluation_configuration (evaluation_configuration_id)
         ON UPDATE CASCADE ON DELETE RESTRICT,
-    UNIQUE (id_esecuzione_tool, id_config_valutazione)
+    UNIQUE (execution_id, evaluation_configuration_id)
 );
 
 -- Ogni riga rappresenta un vero positivo. I falsi positivi e negativi sono
 -- gli eventi non presenti in questa associazione e vengono calcolati dalla
--- vista vista_metriche_valutazione.
-CREATE TABLE IF NOT EXISTS abbinamento_evento (
-    id_abbinamento INTEGER PRIMARY KEY,
-    id_valutazione INTEGER NOT NULL,
-    id_evento_gt INTEGER NOT NULL,
-    id_evento_tool INTEGER NOT NULL,
-    FOREIGN KEY (id_valutazione)
-        REFERENCES valutazione_esecuzione (id_valutazione)
+-- vista evaluation_metrics_view.
+CREATE TABLE IF NOT EXISTS event_match (
+    match_id INTEGER PRIMARY KEY,
+    evaluation_id INTEGER NOT NULL,
+    ground_truth_event_id INTEGER NOT NULL,
+    detected_event_id INTEGER NOT NULL,
+    FOREIGN KEY (evaluation_id)
+        REFERENCES execution_evaluation (evaluation_id)
         ON UPDATE CASCADE ON DELETE CASCADE,
-    FOREIGN KEY (id_evento_gt)
-        REFERENCES evento_scr_gt (id_evento_gt)
+    FOREIGN KEY (ground_truth_event_id)
+        REFERENCES ground_truth_scr_event (ground_truth_event_id)
         ON UPDATE CASCADE ON DELETE RESTRICT,
-    FOREIGN KEY (id_evento_tool)
-        REFERENCES evento_scr_tool (id_evento_tool)
+    FOREIGN KEY (detected_event_id)
+        REFERENCES detected_scr_event (detected_event_id)
         ON UPDATE CASCADE ON DELETE RESTRICT,
-    UNIQUE (id_valutazione, id_evento_gt),
-    UNIQUE (id_valutazione, id_evento_tool)
+    UNIQUE (evaluation_id, ground_truth_event_id),
+    UNIQUE (evaluation_id, detected_event_id)
 );
 
-CREATE INDEX IF NOT EXISTS idx_configurazione_tool_tool
-    ON configurazione_tool (id_tool);
-CREATE INDEX IF NOT EXISTS idx_esecuzione_tool_segnale
-    ON esecuzione_tool (id_segnale);
-CREATE INDEX IF NOT EXISTS idx_esecuzione_tool_configurazione
-    ON esecuzione_tool (id_config_tool);
-CREATE INDEX IF NOT EXISTS idx_evento_scr_tool_esecuzione
-    ON evento_scr_tool (id_esecuzione_tool);
-CREATE INDEX IF NOT EXISTS idx_valutazione_esecuzione_tool
-    ON valutazione_esecuzione (id_esecuzione_tool);
-CREATE INDEX IF NOT EXISTS idx_abbinamento_valutazione
-    ON abbinamento_evento (id_valutazione);
+CREATE INDEX IF NOT EXISTS idx_tool_configuration_tool
+    ON tool_configuration (tool_id);
+CREATE INDEX IF NOT EXISTS idx_tool_execution_signal
+    ON tool_execution (signal_id);
+CREATE INDEX IF NOT EXISTS idx_tool_execution_configuration
+    ON tool_execution (tool_configuration_id);
+CREATE INDEX IF NOT EXISTS idx_detected_event_execution
+    ON detected_scr_event (execution_id);
+CREATE INDEX IF NOT EXISTS idx_evaluation_execution
+    ON execution_evaluation (execution_id);
+CREATE INDEX IF NOT EXISTS idx_event_match_evaluation
+    ON event_match (evaluation_id);
 
-CREATE TRIGGER IF NOT EXISTS trg_evento_scr_tool_peak_insert
-BEFORE INSERT ON evento_scr_tool
+CREATE TRIGGER IF NOT EXISTS trg_detected_event_peak_insert
+BEFORE INSERT ON detected_scr_event
 BEGIN
     SELECT CASE
         WHEN (
-            SELECT s.numero_campioni
-            FROM esecuzione_tool AS e
-            JOIN segnale_eda AS s ON s.id_segnale = e.id_segnale
-            WHERE e.id_esecuzione_tool = NEW.id_esecuzione_tool
+            SELECT s.sample_count
+            FROM tool_execution AS e
+            JOIN eda_signal AS s ON s.signal_id = e.signal_id
+            WHERE e.execution_id = NEW.execution_id
         ) IS NULL
         THEN RAISE(ABORT, 'Esecuzione tool inesistente')
         WHEN NEW.peak_sample >= (
-            SELECT s.numero_campioni
-            FROM esecuzione_tool AS e
-            JOIN segnale_eda AS s ON s.id_segnale = e.id_segnale
-            WHERE e.id_esecuzione_tool = NEW.id_esecuzione_tool
+            SELECT s.sample_count
+            FROM tool_execution AS e
+            JOIN eda_signal AS s ON s.signal_id = e.signal_id
+            WHERE e.execution_id = NEW.execution_id
         )
         THEN RAISE(ABORT, 'Picco tool fuori dai limiti del segnale')
     END;
 END;
 
-CREATE TRIGGER IF NOT EXISTS trg_evento_scr_tool_peak_update
-BEFORE UPDATE OF id_esecuzione_tool, peak_sample ON evento_scr_tool
+CREATE TRIGGER IF NOT EXISTS trg_detected_event_peak_update
+BEFORE UPDATE OF execution_id, peak_sample ON detected_scr_event
 BEGIN
     SELECT CASE
         WHEN (
-            SELECT s.numero_campioni
-            FROM esecuzione_tool AS e
-            JOIN segnale_eda AS s ON s.id_segnale = e.id_segnale
-            WHERE e.id_esecuzione_tool = NEW.id_esecuzione_tool
+            SELECT s.sample_count
+            FROM tool_execution AS e
+            JOIN eda_signal AS s ON s.signal_id = e.signal_id
+            WHERE e.execution_id = NEW.execution_id
         ) IS NULL
         THEN RAISE(ABORT, 'Esecuzione tool inesistente')
         WHEN NEW.peak_sample >= (
-            SELECT s.numero_campioni
-            FROM esecuzione_tool AS e
-            JOIN segnale_eda AS s ON s.id_segnale = e.id_segnale
-            WHERE e.id_esecuzione_tool = NEW.id_esecuzione_tool
+            SELECT s.sample_count
+            FROM tool_execution AS e
+            JOIN eda_signal AS s ON s.signal_id = e.signal_id
+            WHERE e.execution_id = NEW.execution_id
         )
         THEN RAISE(ABORT, 'Picco tool fuori dai limiti del segnale')
     END;
 END;
 
-CREATE TRIGGER IF NOT EXISTS trg_valutazione_esecuzione_insert
-BEFORE INSERT ON valutazione_esecuzione
+CREATE TRIGGER IF NOT EXISTS trg_execution_evaluation_insert
+BEFORE INSERT ON execution_evaluation
 BEGIN
     SELECT CASE WHEN COALESCE((
-        SELECT stato
-        FROM esecuzione_tool
-        WHERE id_esecuzione_tool = NEW.id_esecuzione_tool
-    ), '') <> 'COMPLETATA'
+        SELECT status
+        FROM tool_execution
+        WHERE execution_id = NEW.execution_id
+    ), '') <> 'COMPLETED'
     THEN RAISE(ABORT, 'Si possono valutare solo esecuzioni completate') END;
 END;
 
-CREATE TRIGGER IF NOT EXISTS trg_valutazione_esecuzione_update
-BEFORE UPDATE OF id_esecuzione_tool ON valutazione_esecuzione
+CREATE TRIGGER IF NOT EXISTS trg_execution_evaluation_update
+BEFORE UPDATE OF execution_id ON execution_evaluation
 BEGIN
     SELECT CASE WHEN COALESCE((
-        SELECT stato
-        FROM esecuzione_tool
-        WHERE id_esecuzione_tool = NEW.id_esecuzione_tool
-    ), '') <> 'COMPLETATA'
+        SELECT status
+        FROM tool_execution
+        WHERE execution_id = NEW.execution_id
+    ), '') <> 'COMPLETED'
     THEN RAISE(ABORT, 'Si possono valutare solo esecuzioni completate') END;
 END;
 
-CREATE TRIGGER IF NOT EXISTS trg_abbinamento_evento_insert
-BEFORE INSERT ON abbinamento_evento
+CREATE TRIGGER IF NOT EXISTS trg_event_match_insert
+BEFORE INSERT ON event_match
 BEGIN
     SELECT CASE WHEN NOT EXISTS (
         SELECT 1
-        FROM valutazione_esecuzione AS v
-        JOIN esecuzione_tool AS e
-            ON e.id_esecuzione_tool = v.id_esecuzione_tool
-        JOIN evento_scr_tool AS et
-            ON et.id_evento_tool = NEW.id_evento_tool
-           AND et.id_esecuzione_tool = e.id_esecuzione_tool
-        JOIN evento_scr_gt AS gt
-            ON gt.id_evento_gt = NEW.id_evento_gt
-           AND gt.id_segnale = e.id_segnale
-        WHERE v.id_valutazione = NEW.id_valutazione
+        FROM execution_evaluation AS v
+        JOIN tool_execution AS e
+            ON e.execution_id = v.execution_id
+        JOIN detected_scr_event AS et
+            ON et.detected_event_id = NEW.detected_event_id
+           AND et.execution_id = e.execution_id
+        JOIN ground_truth_scr_event AS gt
+            ON gt.ground_truth_event_id = NEW.ground_truth_event_id
+           AND gt.signal_id = e.signal_id
+        WHERE v.evaluation_id = NEW.evaluation_id
     ) THEN RAISE(ABORT, 'Abbinamento non coerente con segnale ed esecuzione') END;
 
     SELECT CASE WHEN EXISTS (
         SELECT 1
-        FROM valutazione_esecuzione AS v
-        JOIN configurazione_valutazione AS cv
-            ON cv.id_config_valutazione = v.id_config_valutazione
-        JOIN esecuzione_tool AS e
-            ON e.id_esecuzione_tool = v.id_esecuzione_tool
-        JOIN segnale_eda AS s ON s.id_segnale = e.id_segnale
-        JOIN generazione AS g ON g.id_generazione = s.id_generazione
-        JOIN configurazione_edart AS ce
-            ON ce.id_config_edart = g.id_config_edart
-        JOIN evento_scr_tool AS et
-            ON et.id_evento_tool = NEW.id_evento_tool
-        JOIN evento_scr_gt AS gt
-            ON gt.id_evento_gt = NEW.id_evento_gt
-        WHERE v.id_valutazione = NEW.id_valutazione
+        FROM execution_evaluation AS v
+        JOIN evaluation_configuration AS cv
+            ON cv.evaluation_configuration_id = v.evaluation_configuration_id
+        JOIN tool_execution AS e
+            ON e.execution_id = v.execution_id
+        JOIN eda_signal AS s ON s.signal_id = e.signal_id
+        JOIN generation AS g ON g.generation_id = s.generation_id
+        JOIN edart_configuration AS ce
+            ON ce.edart_configuration_id = g.edart_configuration_id
+        JOIN detected_scr_event AS et
+            ON et.detected_event_id = NEW.detected_event_id
+        JOIN ground_truth_scr_event AS gt
+            ON gt.ground_truth_event_id = NEW.ground_truth_event_id
+        WHERE v.evaluation_id = NEW.evaluation_id
           AND ABS(et.peak_sample - gt.peak_sample_gt)
-              / ce.frequenza_campionamento_hz > cv.tolleranza_picco_s
+              / ce.sampling_rate_hz > cv.peak_tolerance_s
     ) THEN RAISE(ABORT, 'Differenza del picco oltre la tolleranza') END;
 END;
 
-CREATE TRIGGER IF NOT EXISTS trg_abbinamento_evento_update
-BEFORE UPDATE OF id_valutazione, id_evento_gt, id_evento_tool
-ON abbinamento_evento
+CREATE TRIGGER IF NOT EXISTS trg_event_match_update
+BEFORE UPDATE OF evaluation_id, ground_truth_event_id, detected_event_id
+ON event_match
 BEGIN
     SELECT CASE WHEN NOT EXISTS (
         SELECT 1
-        FROM valutazione_esecuzione AS v
-        JOIN esecuzione_tool AS e
-            ON e.id_esecuzione_tool = v.id_esecuzione_tool
-        JOIN evento_scr_tool AS et
-            ON et.id_evento_tool = NEW.id_evento_tool
-           AND et.id_esecuzione_tool = e.id_esecuzione_tool
-        JOIN evento_scr_gt AS gt
-            ON gt.id_evento_gt = NEW.id_evento_gt
-           AND gt.id_segnale = e.id_segnale
-        WHERE v.id_valutazione = NEW.id_valutazione
+        FROM execution_evaluation AS v
+        JOIN tool_execution AS e
+            ON e.execution_id = v.execution_id
+        JOIN detected_scr_event AS et
+            ON et.detected_event_id = NEW.detected_event_id
+           AND et.execution_id = e.execution_id
+        JOIN ground_truth_scr_event AS gt
+            ON gt.ground_truth_event_id = NEW.ground_truth_event_id
+           AND gt.signal_id = e.signal_id
+        WHERE v.evaluation_id = NEW.evaluation_id
     ) THEN RAISE(ABORT, 'Abbinamento non coerente con segnale ed esecuzione') END;
 
     SELECT CASE WHEN EXISTS (
         SELECT 1
-        FROM valutazione_esecuzione AS v
-        JOIN configurazione_valutazione AS cv
-            ON cv.id_config_valutazione = v.id_config_valutazione
-        JOIN esecuzione_tool AS e
-            ON e.id_esecuzione_tool = v.id_esecuzione_tool
-        JOIN segnale_eda AS s ON s.id_segnale = e.id_segnale
-        JOIN generazione AS g ON g.id_generazione = s.id_generazione
-        JOIN configurazione_edart AS ce
-            ON ce.id_config_edart = g.id_config_edart
-        JOIN evento_scr_tool AS et
-            ON et.id_evento_tool = NEW.id_evento_tool
-        JOIN evento_scr_gt AS gt
-            ON gt.id_evento_gt = NEW.id_evento_gt
-        WHERE v.id_valutazione = NEW.id_valutazione
+        FROM execution_evaluation AS v
+        JOIN evaluation_configuration AS cv
+            ON cv.evaluation_configuration_id = v.evaluation_configuration_id
+        JOIN tool_execution AS e
+            ON e.execution_id = v.execution_id
+        JOIN eda_signal AS s ON s.signal_id = e.signal_id
+        JOIN generation AS g ON g.generation_id = s.generation_id
+        JOIN edart_configuration AS ce
+            ON ce.edart_configuration_id = g.edart_configuration_id
+        JOIN detected_scr_event AS et
+            ON et.detected_event_id = NEW.detected_event_id
+        JOIN ground_truth_scr_event AS gt
+            ON gt.ground_truth_event_id = NEW.ground_truth_event_id
+        WHERE v.evaluation_id = NEW.evaluation_id
           AND ABS(et.peak_sample - gt.peak_sample_gt)
-              / ce.frequenza_campionamento_hz > cv.tolleranza_picco_s
+              / ce.sampling_rate_hz > cv.peak_tolerance_s
     ) THEN RAISE(ABORT, 'Differenza del picco oltre la tolleranza') END;
 END;
 
-CREATE VIEW IF NOT EXISTS vista_confronto_eventi AS
+CREATE VIEW IF NOT EXISTS event_comparison_view AS
 SELECT
-    v.id_valutazione,
-    t.codice_tool,
-    ct.nome_configurazione,
-    e.id_segnale,
-    gt.numero_evento AS numero_evento_gt,
-    et.numero_evento AS numero_evento_tool,
+    v.evaluation_id,
+    t.tool_code,
+    ct.configuration_name,
+    e.signal_id,
+    gt.event_number AS ground_truth_event_number,
+    et.event_number AS detected_event_number,
     gt.peak_sample_gt,
     et.peak_sample AS peak_sample_tool,
-    et.peak_sample - gt.peak_sample_gt AS errore_picco_campioni,
+    et.peak_sample - gt.peak_sample_gt AS peak_error_samples,
     (et.peak_sample - gt.peak_sample_gt)
-        / ce.frequenza_campionamento_hz AS errore_picco_s,
+        / ce.sampling_rate_hz AS peak_error_s,
     gt.amplitude_gt_us,
     et.amplitude_us AS amplitude_tool_us,
-    et.amplitude_us - gt.amplitude_gt_us AS errore_ampiezza_us,
-    ABS(et.amplitude_us - gt.amplitude_gt_us) AS errore_assoluto_ampiezza_us
-FROM abbinamento_evento AS a
-JOIN valutazione_esecuzione AS v
-    ON v.id_valutazione = a.id_valutazione
-JOIN esecuzione_tool AS e
-    ON e.id_esecuzione_tool = v.id_esecuzione_tool
-JOIN configurazione_tool AS ct
-    ON ct.id_config_tool = e.id_config_tool
-JOIN tool_eda AS t ON t.id_tool = ct.id_tool
-JOIN segnale_eda AS s ON s.id_segnale = e.id_segnale
-JOIN generazione AS g ON g.id_generazione = s.id_generazione
-JOIN configurazione_edart AS ce
-    ON ce.id_config_edart = g.id_config_edart
-JOIN evento_scr_gt AS gt ON gt.id_evento_gt = a.id_evento_gt
-JOIN evento_scr_tool AS et ON et.id_evento_tool = a.id_evento_tool;
+    et.amplitude_us - gt.amplitude_gt_us AS amplitude_error_us,
+    ABS(et.amplitude_us - gt.amplitude_gt_us) AS absolute_amplitude_error_us
+FROM event_match AS a
+JOIN execution_evaluation AS v
+    ON v.evaluation_id = a.evaluation_id
+JOIN tool_execution AS e
+    ON e.execution_id = v.execution_id
+JOIN tool_configuration AS ct
+    ON ct.tool_configuration_id = e.tool_configuration_id
+JOIN eda_tool AS t ON t.tool_id = ct.tool_id
+JOIN eda_signal AS s ON s.signal_id = e.signal_id
+JOIN generation AS g ON g.generation_id = s.generation_id
+JOIN edart_configuration AS ce
+    ON ce.edart_configuration_id = g.edart_configuration_id
+JOIN ground_truth_scr_event AS gt ON gt.ground_truth_event_id = a.ground_truth_event_id
+JOIN detected_scr_event AS et ON et.detected_event_id = a.detected_event_id;
 
-DROP VIEW IF EXISTS vista_metriche_valutazione;
+DROP VIEW IF EXISTS evaluation_metrics_view;
 
-CREATE VIEW vista_metriche_valutazione AS
-WITH conteggi AS (
+CREATE VIEW evaluation_metrics_view AS
+WITH counts AS (
     SELECT
-        v.id_valutazione,
-        v.id_esecuzione_tool,
-        e.id_config_tool,
-        v.id_config_valutazione,
-        e.id_segnale,
+        v.evaluation_id,
+        v.execution_id,
+        e.tool_configuration_id,
+        v.evaluation_configuration_id,
+        e.signal_id,
         (
             SELECT COUNT(*)
-            FROM evento_scr_gt AS gt
-            WHERE gt.id_segnale = e.id_segnale
-        ) AS numero_eventi_gt,
+            FROM ground_truth_scr_event AS gt
+            WHERE gt.signal_id = e.signal_id
+        ) AS ground_truth_event_count,
         (
             SELECT COUNT(*)
-            FROM evento_scr_tool AS et
-            WHERE et.id_esecuzione_tool = e.id_esecuzione_tool
-        ) AS numero_eventi_tool,
+            FROM detected_scr_event AS et
+            WHERE et.execution_id = e.execution_id
+        ) AS detected_event_count,
         (
             SELECT COUNT(*)
-            FROM abbinamento_evento AS a
-            WHERE a.id_valutazione = v.id_valutazione
-        ) AS veri_positivi
-    FROM valutazione_esecuzione AS v
-    JOIN esecuzione_tool AS e
-        ON e.id_esecuzione_tool = v.id_esecuzione_tool
+            FROM event_match AS a
+            WHERE a.evaluation_id = v.evaluation_id
+        ) AS true_positives
+    FROM execution_evaluation AS v
+    JOIN tool_execution AS e
+        ON e.execution_id = v.execution_id
 ),
-errori AS (
+errors AS (
     SELECT
-        id_valutazione,
-        AVG(ABS(errore_picco_s)) AS mae_picco_s,
-        SQRT(AVG(errore_picco_s * errore_picco_s)) AS rmse_picco_s,
-        AVG(errore_picco_s) AS bias_picco_s,
-        AVG(errore_assoluto_ampiezza_us) AS mae_ampiezza_us,
-        SQRT(AVG(errore_ampiezza_us * errore_ampiezza_us))
-            AS rmse_ampiezza_us,
-        AVG(errore_ampiezza_us) AS bias_ampiezza_us
-    FROM vista_confronto_eventi
-    GROUP BY id_valutazione
+        evaluation_id,
+        AVG(ABS(peak_error_s)) AS peak_mae_s,
+        SQRT(AVG(peak_error_s * peak_error_s)) AS peak_rmse_s,
+        AVG(peak_error_s) AS peak_bias_s,
+        AVG(absolute_amplitude_error_us) AS amplitude_mae_us,
+        SQRT(AVG(amplitude_error_us * amplitude_error_us))
+            AS amplitude_rmse_us,
+        AVG(amplitude_error_us) AS amplitude_bias_us
+    FROM event_comparison_view
+    GROUP BY evaluation_id
 )
 SELECT
-    c.id_valutazione,
-    c.id_esecuzione_tool,
-    c.id_config_tool,
-    c.id_config_valutazione,
-    c.id_segnale,
-    c.numero_eventi_gt,
-    c.numero_eventi_tool,
-    c.veri_positivi,
-    c.numero_eventi_tool - c.veri_positivi AS falsi_positivi,
-    c.numero_eventi_gt - c.veri_positivi AS falsi_negativi,
-    CASE WHEN c.numero_eventi_tool = 0 THEN NULL
-         ELSE 1.0 * c.veri_positivi / c.numero_eventi_tool END AS precisione,
-    CASE WHEN c.numero_eventi_gt = 0 THEN NULL
-         ELSE 1.0 * c.veri_positivi / c.numero_eventi_gt END AS richiamo,
-    CASE WHEN c.numero_eventi_tool + c.numero_eventi_gt = 0 THEN NULL
-         ELSE 2.0 * c.veri_positivi
-              / (c.numero_eventi_tool + c.numero_eventi_gt) END AS f1_score,
-    er.mae_picco_s,
-    er.rmse_picco_s,
-    er.bias_picco_s,
-    er.mae_ampiezza_us,
-    er.rmse_ampiezza_us,
-    er.bias_ampiezza_us
-FROM conteggi AS c
-LEFT JOIN errori AS er ON er.id_valutazione = c.id_valutazione;
+    c.evaluation_id,
+    c.execution_id,
+    c.tool_configuration_id,
+    c.evaluation_configuration_id,
+    c.signal_id,
+    c.ground_truth_event_count,
+    c.detected_event_count,
+    c.true_positives,
+    c.detected_event_count - c.true_positives AS false_positives,
+    c.ground_truth_event_count - c.true_positives AS false_negatives,
+    CASE WHEN c.detected_event_count = 0 THEN NULL
+         ELSE 1.0 * c.true_positives / c.detected_event_count END AS precision,
+    CASE WHEN c.ground_truth_event_count = 0 THEN NULL
+         ELSE 1.0 * c.true_positives / c.ground_truth_event_count END AS recall,
+    CASE WHEN c.detected_event_count + c.ground_truth_event_count = 0 THEN NULL
+         ELSE 2.0 * c.true_positives
+              / (c.detected_event_count + c.ground_truth_event_count) END AS f1_score,
+    er.peak_mae_s,
+    er.peak_rmse_s,
+    er.peak_bias_s,
+    er.amplitude_mae_us,
+    er.amplitude_rmse_us,
+    er.amplitude_bias_us
+FROM counts AS c
+LEFT JOIN errors AS er ON er.evaluation_id = c.evaluation_id;
 """
 
 
@@ -459,9 +459,9 @@ def initialize_tool_database(database_path: Path) -> None:
         connection.executescript("BEGIN IMMEDIATE;\n" + TOOL_SCHEMA_SQL)
         connection.executemany(
             """
-            INSERT INTO tool_eda (codice_tool, nome, linguaggio, descrizione)
+            INSERT INTO eda_tool (tool_code, name, language, description)
             VALUES (?, ?, ?, ?)
-            ON CONFLICT(codice_tool) DO NOTHING
+            ON CONFLICT(tool_code) DO NOTHING
             """,
             DEFAULT_TOOLS,
         )

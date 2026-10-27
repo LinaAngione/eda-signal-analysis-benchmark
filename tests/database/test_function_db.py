@@ -102,24 +102,24 @@ class DatabaseConnectionTest(unittest.TestCase):
                     [event, event], None, 0,
                 )
             with open_database(path, read_only=True) as reader:
-                self.assertEqual(reader.execute("SELECT * FROM segnale_eda").fetchall(), [])
-                self.assertEqual(reader.execute("SELECT * FROM evento_scr_gt").fetchall(), [])
+                self.assertEqual(reader.execute("SELECT * FROM eda_signal").fetchall(), [])
+                self.assertEqual(reader.execute("SELECT * FROM ground_truth_scr_event").fetchall(), [])
                 self.assertEqual(reader.execute(
-                    "SELECT stato FROM generazione WHERE id_generazione = ?", (generation_id,),
-                ).fetchone()[0], "IN_CORSO")
+                    "SELECT status FROM generation WHERE generation_id = ?", (generation_id,),
+                ).fetchone()[0], "IN_PROGRESS")
             signal_id = save_generated_signal(
                 path, generation_id, 3840, "signals/signal.npz", "plots/signal.png",
                 [event], None, 0,
             )
             with open_database(path, read_only=True) as reader:
                 self.assertEqual(reader.execute(
-                    "SELECT numero_evento, peak_sample_gt FROM evento_scr_gt WHERE id_segnale = ?",
+                    "SELECT event_number, peak_sample_gt FROM ground_truth_scr_event WHERE signal_id = ?",
                     (signal_id,),
                 ).fetchall(), [(1, 20)])
                 self.assertEqual(reader.execute(
-                    "SELECT stato, numero_scr_effettivo FROM generazione WHERE id_generazione = ?",
+                    "SELECT status, actual_scr_count FROM generation WHERE generation_id = ?",
                     (generation_id,),
-                ).fetchone(), ("COMPLETATA", 1))
+                ).fetchone(), ("COMPLETED", 1))
                 self.assertEqual(reader.execute("PRAGMA foreign_key_check").fetchall(), [])
 
 
@@ -137,7 +137,7 @@ class VariableDatasetTest(unittest.TestCase):
                 path = self.database_path.parent / f"dataset_{len(counts)}.sqlite3"
                 with contextlib.redirect_stdout(io.StringIO()):
                     initialize_database(path)
-                scenarios = [dict(scenario, numero_segnali_previsti=count)
+                scenarios = [dict(scenario, planned_signal_count=count)
                              for scenario, count in zip(SCENARIOS, counts)]
                 self.assertEqual(save_scenarios(path, scenarios), (len(counts), 0))
                 self.assertEqual(save_scenarios(path, scenarios), (0, len(counts)))
@@ -145,8 +145,8 @@ class VariableDatasetTest(unittest.TestCase):
                 self.assertEqual(create_missing_generations(path), [])
                 with open_database(path, read_only=True) as connection:
                     self.assertEqual(connection.execute(
-                        "SELECT COUNT(*) FROM generazione GROUP BY id_config_edart "
-                        "ORDER BY id_config_edart"
+                        "SELECT COUNT(*) FROM generation GROUP BY edart_configuration_id "
+                        "ORDER BY edart_configuration_id"
                     ).fetchall(), [(count,) for count in counts])
                     self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
 
@@ -159,10 +159,10 @@ class VariableDatasetTest(unittest.TestCase):
             with self.subTest(count=count):
                 with self.assertRaises(sqlite3.IntegrityError):
                     save_scenarios(self.database_path, [SCENARIOS[0],
-                        dict(SCENARIOS[1], numero_segnali_previsti=count)])
+                        dict(SCENARIOS[1], planned_signal_count=count)])
                 with open_database(self.database_path, read_only=True) as connection:
                     self.assertEqual(connection.execute(
-                        "SELECT COUNT(*) FROM configurazione_edart"
+                        "SELECT COUNT(*) FROM edart_configuration"
                     ).fetchone()[0], 0)
 
     def test_existing_scenario_changes_leave_database_unchanged(self) -> None:
@@ -170,7 +170,7 @@ class VariableDatasetTest(unittest.TestCase):
         before = self.database_path.read_bytes()
         with self.assertRaisesRegex(ValueError, "nuovo database"):
             save_scenarios(self.database_path, [SCENARIOS[1],
-                dict(SCENARIOS[0], numero_segnali_previsti=20)])
+                dict(SCENARIOS[0], planned_signal_count=20)])
         self.assertEqual(self.database_path.read_bytes(), before)
 
     def test_validator_rejects_database_without_scenarios(self) -> None:
@@ -178,8 +178,8 @@ class VariableDatasetTest(unittest.TestCase):
             validate_dataset(self.database_path)
 
     def test_real_generation_and_validation_use_each_scenario_count(self) -> None:
-        scenarios = [dict(SCENARIOS[0], numero_segnali_previsti=1),
-                     dict(SCENARIOS[1], numero_segnali_previsti=2)]
+        scenarios = [dict(SCENARIOS[0], planned_signal_count=1),
+                     dict(SCENARIOS[1], planned_signal_count=2)]
         save_scenarios(self.database_path, scenarios)
         for generation_id in create_missing_generations(self.database_path):
             generate_and_store_signal(self.database_path, generation_id)
@@ -189,15 +189,15 @@ class VariableDatasetTest(unittest.TestCase):
         self.assertEqual(self.database_path.read_bytes(), before)
         with open_database(self.database_path) as connection:
             connection.execute(
-                "UPDATE configurazione_edart SET numero_segnali_previsti = 2 "
-                "WHERE id_config_edart = 1"
+                "UPDATE edart_configuration SET planned_signal_count = 2 "
+                "WHERE edart_configuration_id = 1"
             )
         with self.assertRaisesRegex(ValueError, "attese: 4"):
             validate_dataset(self.database_path)
         with open_database(self.database_path) as connection:
             connection.execute(
-                "UPDATE configurazione_edart SET numero_segnali_previsti = 1 "
-                "WHERE id_config_edart = 2"
+                "UPDATE edart_configuration SET planned_signal_count = 1 "
+                "WHERE edart_configuration_id = 2"
             )
         with self.assertRaisesRegex(ValueError, "Indici di generazione"):
             validate_dataset(self.database_path)

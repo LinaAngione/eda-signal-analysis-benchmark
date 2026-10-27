@@ -23,10 +23,10 @@ from eda_benchmark.data_management.function_db.function_db import (  # noqa: E40
 FORMULA_LEGEND = (
     ("Popolazione", "Metriche per valutazione di un segnale/tool; errori soltanto sulle coppie SCR abbinate. Valori esportati dalle viste SQL, senza ricalcolo in Python."),
     ("TP, FP, FN", "TP = coppie abbinate; FP = eventi tool - TP; FN = eventi GT - TP. Conteggi di eventi."),
-    ("Precisione / PPV", "TP / numero_eventi_tool. Non definita (cella vuota) se il tool non rileva eventi."),
-    ("Recall / richiamo", "TP / numero_eventi_gt. Non definito se la GT non contiene eventi."),
-    ("F1", "2 TP / (numero_eventi_tool + numero_eventi_gt). Non definito se entrambi i conteggi sono zero."),
-    ("Errore picco", "peak_sample_tool - peak_sample_gt (campioni); errore_picco_s = differenza / frequenza_campionamento_hz. Campioni con origine 0."),
+    ("Precisione / PPV", "TP / detected_event_count. Non definita (cella vuota) se il tool non rileva eventi."),
+    ("Recall / richiamo", "TP / ground_truth_event_count. Non definito se la GT non contiene eventi."),
+    ("F1", "2 TP / (detected_event_count + ground_truth_event_count). Non definito se entrambi i counts sono zero."),
+    ("Errore picco", "peak_sample_tool - peak_sample_gt (campioni); peak_error_s = differenza / sampling_rate_hz. Campioni con origine 0."),
     ("Errore ampiezza", "amplitude_tool_us - amplitude_gt_us (microSiemens, µS); errore assoluto = valore assoluto della differenza."),
     ("MAE", "Media dei valori assoluti degli errori sulle coppie abbinate; secondi per i picchi, µS per le ampiezze."),
     ("RMSE", "Radice della media dei quadrati degli errori sulle coppie abbinate; secondi o µS."),
@@ -110,10 +110,10 @@ def export_evaluations_excel(database_path: Path, output_path: Path, *, overwrit
     views = load_evaluation_views(database_path)
     workbook = Workbook()
     workbook.remove(workbook.active)
-    note = "Fonte: " + str(database_path.resolve()) + "\n\n" + "\n".join(f"{field}: {text}" for field, text in FORMULA_LEGEND[:12])
+    notes = "Fonte: " + str(database_path.resolve()) + "\n\n" + "\n".join(f"{field}: {text}" for field, text in FORMULA_LEGEND[:12])
     for name, (columns, rows) in views.items():
         sheet = add_table(workbook, name, columns, rows)
-        sheet["A1"].comment = Comment(note, "EDA benchmark")
+        sheet["A1"].comment = Comment(notes, "EDA benchmark")
         sheet["A1"].comment.width = 600
         sheet["A1"].comment.height = 550
     save_workbook(workbook, database_path, output_path, overwrite)

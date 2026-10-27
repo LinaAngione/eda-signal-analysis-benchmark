@@ -55,14 +55,14 @@ def tool_configurations(matlab_executable: str = "matlab") -> tuple[dict[str, An
 
     return (
         {
-            "codice_tool": "NEUROKIT2",
-            "nome_configurazione": "NK2_NEUROKIT_HIGHPASS_PEAKS_AMPREL_0_1",
-            "versione_tool": neurokit_version,
-            "algoritmo": "NEUROKIT_HIGHPASS_NEUROKIT_PEAKS",
-            "frequenza_campionamento_hz": SAMPLING_RATE_HZ,
-            "campo_picco": "SCR_Peaks",
-            "campo_ampiezza": "SCR_Amplitude",
-            "parametri_json": {
+            "tool_code": "NEUROKIT2",
+            "configuration_name": "NK2_NEUROKIT_HIGHPASS_PEAKS_AMPREL_0_1",
+            "tool_version": neurokit_version,
+            "algorithm": "NEUROKIT_HIGHPASS_NEUROKIT_PEAKS",
+            "sampling_rate_hz": SAMPLING_RATE_HZ,
+            "peak_field": "SCR_Peaks",
+            "amplitude_field": "SCR_Amplitude",
+            "parameters_json": {
                 "input_component": "observed_eda",
                 "resampling": False,
                 "cleaning": {
@@ -85,7 +85,7 @@ def tool_configurations(matlab_executable: str = "matlab") -> tuple[dict[str, An
                 "source_indexing": "zero_based",
                 "stored_indexing": "zero_based",
             },
-            "ambiente_json": common_environment
+            "environment_json": common_environment
             | {
                 "execution_mode": "python_local",
                 "python_implementation": platform.python_implementation(),
@@ -96,20 +96,20 @@ def tool_configurations(matlab_executable: str = "matlab") -> tuple[dict[str, An
                     "scipy": version("scipy"),
                 },
             },
-            "note": (
+            "notes": (
                 "Pipeline nativa predefinita di NeuroKit2 0.2.13 usata "
                 "nella prima sperimentazione."
             ),
         },
         {
-            "codice_tool": "LEDALAB",
-            "nome_configurazione": "LEDALAB_TTP_AMPABS_0_01_US",
-            "versione_tool": "V3.4.9",
-            "algoritmo": "TTP",
-            "frequenza_campionamento_hz": SAMPLING_RATE_HZ,
-            "campo_picco": "trough2peakAnalysis.peaktime_idx",
-            "campo_ampiezza": "trough2peakAnalysis.amp",
-            "parametri_json": {
+            "tool_code": "LEDALAB",
+            "configuration_name": "LEDALAB_TTP_AMPABS_0_01_US",
+            "tool_version": "V3.4.9",
+            "algorithm": "TTP",
+            "sampling_rate_hz": SAMPLING_RATE_HZ,
+            "peak_field": "trough2peakAnalysis.peaktime_idx",
+            "amplitude_field": "trough2peakAnalysis.amp",
+            "parameters_json": {
                 "input_component": "observed_eda",
                 "input_format": "text_time_conductance",
                 "analysis_method": "none",
@@ -126,27 +126,27 @@ def tool_configurations(matlab_executable: str = "matlab") -> tuple[dict[str, An
                 "source_indexing": "one_based",
                 "stored_indexing": "zero_based",
             },
-            "ambiente_json": common_environment
+            "environment_json": common_environment
             | {
                 "execution_mode": "matlab_batch",
                 "matlab_release": _matlab_release(matlab_executable),
                 "python_orchestrator_version": platform.python_version(),
                 "adapter": "run_ledalab_ttp.m",
             },
-            "note": (
+            "notes": (
                 "TTP con impostazioni batch predefinite di Ledalab 3.49 e "
                 "soglia di esportazione predefinita pari a 0.01 uS."
             ),
         },
         {
-            "codice_tool": "LEDALAB",
-            "nome_configurazione": "LEDALAB_CDA_AMPABS_0_01_US_OPT2",
-            "versione_tool": "V3.4.9",
-            "algoritmo": "CDA",
-            "frequenza_campionamento_hz": SAMPLING_RATE_HZ,
-            "campo_picco": "analysis.peakTime",
-            "campo_ampiezza": "analysis.amp",
-            "parametri_json": {
+            "tool_code": "LEDALAB",
+            "configuration_name": "LEDALAB_CDA_AMPABS_0_01_US_OPT2",
+            "tool_version": "V3.4.9",
+            "algorithm": "CDA",
+            "sampling_rate_hz": SAMPLING_RATE_HZ,
+            "peak_field": "analysis.peakTime",
+            "amplitude_field": "analysis.amp",
+            "parameters_json": {
                 "input_component": "observed_eda",
                 "input_format": "text_time_conductance",
                 "analysis_method": "CDA",
@@ -170,14 +170,14 @@ def tool_configurations(matlab_executable: str = "matlab") -> tuple[dict[str, An
                 "source_indexing": "time_in_seconds",
                 "stored_indexing": "zero_based",
             },
-            "ambiente_json": common_environment
+            "environment_json": common_environment
             | {
                 "execution_mode": "matlab_batch",
                 "matlab_release": _matlab_release(matlab_executable),
                 "python_orchestrator_version": platform.python_version(),
                 "adapter": "run_ledalab_cda.m",
             },
-            "note": (
+            "notes": (
                 "CDA con ottimizzazione Ledalab predefinita su 2 valori "
                 "iniziali. Il matching usa il picco della SCR ricostruita "
                 "(analysis.peakTime), non il picco del driver. Soglia di "
@@ -209,7 +209,7 @@ def insert_tool_configurations(
     """Prepara i parametri dei tool e li registra senza sovrascriverli."""
 
     configurations = [
-        (configuration["codice_tool"], configuration["nome_configurazione"],
+        (configuration["tool_code"], configuration["configuration_name"],
          _database_values(configuration))
         for configuration in tool_configurations(matlab_executable)
     ]

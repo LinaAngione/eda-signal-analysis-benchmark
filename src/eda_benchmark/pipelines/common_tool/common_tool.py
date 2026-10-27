@@ -28,7 +28,7 @@ def load_signal(
     database_path: Path,
     signal_id: int,
 ) -> tuple[np.ndarray, np.ndarray, float, str, int, list[GroundTruthEvent]]:
-    """Legge segnale, fasica GT, frequenza, scenario, generazione ed eventi GT."""
+    """Legge segnale, fasica GT, frequenza, scenario, generation ed eventi GT."""
 
     database_path = database_path.resolve()
 
@@ -128,7 +128,7 @@ def save_results(
         output_directory / "comparison_candidates.csv",
         [
             "origine",
-            "numero_evento",
+            "event_number",
             "peak_sample",
             "peak_time_s",
             "amplitude_us",

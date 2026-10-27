@@ -41,8 +41,8 @@ REPORT_FILES = (
     "Viste_database.xlsx",
 )
 METRICS = (
-    "f1_score", "precisione", "recall", "mae_picco_s", "rmse_picco_s",
-    "bias_picco_s", "mae_ampiezza_us", "rmse_ampiezza_us", "bias_ampiezza_us",
+    "f1_score", "precision", "recall", "peak_mae_s", "peak_rmse_s",
+    "peak_bias_s", "amplitude_mae_us", "amplitude_rmse_us", "amplitude_bias_us",
 )
 
 
@@ -62,7 +62,7 @@ def _summary_table(rows, labels, by_scenario: bool = False):
     """Riusa le stesse statistiche delle heatmap sui valori delle viste SQL."""
     groups = defaultdict(list)
     for row in rows:
-        key = (row["id_config_tool"], row["codice_scenario"] if by_scenario else "Tutti")
+        key = (row["tool_configuration_id"], row["scenario_code"] if by_scenario else "Tutti")
         groups[key].append(row)
     result = []
     for (configuration, scenario), group in sorted(groups.items()):
@@ -74,7 +74,7 @@ def _summary_table(rows, labels, by_scenario: bool = False):
             result.append((configuration, labels[configuration], scenario, metric,
                            summary.evaluations, summary.defined, summary.mean,
                            summary.median, summary.standard_deviation))
-    return (("id_config_tool", "Tool", "Scenario", "Metrica", "N valutazioni",
+    return (("tool_configuration_id", "Tool", "Scenario", "Metrica", "N valutazioni",
              "N definiti", "Media", "Mediana", "DS campionaria"), result)
 
 
@@ -95,7 +95,7 @@ def _read_heatmap_summary(path: Path):
 def _add_legend(workbook, database_path, evaluation, labels):
     legend = add_table(workbook, "Legenda formule", ("Campo", "Formula e interpretazione"), (
         ("Fonte", str(database_path)),
-        ("Valutazione", f"{evaluation['nome']}; finestra {evaluation['tolleranza_picco_s']:g} s"),
+        ("Valutazione", f"{evaluation['name']}; finestra {evaluation['peak_tolerance_s']:g} s"),
         *((f"Tool {identifier}", label) for identifier, label in labels.items()),
         *FORMULA_LEGEND,
     ))
@@ -114,20 +114,20 @@ def generate_peak_amplitude_report(database_path: Path, output_directory: Path |
     check_output(database_path, path, overwrite)
     evaluation = load_report_evaluation(database_path, evaluation_name)
     rows = [dict(r) for r in load_evaluations(database_path)
-            if r["id_config_valutazione"] == evaluation["id_config_valutazione"]]
+            if r["evaluation_configuration_id"] == evaluation["evaluation_configuration_id"]]
     if not rows:
         raise ValueError("Nessuna valutazione disponibile per il report picchi e ampiezze.")
-    configurations, _, _ = load_performance_metrics(database_path, evaluation["nome"])
-    labels = {r["id_config_tool"]: r["nome_tool"] +
-              (f" {r['algoritmo']}" if r["algoritmo"] in {"TTP", "CDA"} else "")
+    configurations, _, _ = load_performance_metrics(database_path, evaluation["name"])
+    labels = {r["tool_configuration_id"]: r["tool_name"] +
+              (f" {r['algorithm']}" if r["algorithm"] in {"TTP", "CDA"} else "")
               for r in configurations}
     # Come nel modello: TTP, CDA, NeuroKit2. Altre configurazioni restano distinte.
     order = {"Ledalab TTP": 0, "Ledalab CDA": 1, "NeuroKit2": 2}
-    tools = sorted({r["id_config_tool"] for r in rows}, key=lambda c: (order.get(labels[c], 3), c))
+    tools = sorted({r["tool_configuration_id"] for r in rows}, key=lambda c: (order.get(labels[c], 3), c))
     headers = {c: labels[c] if list(labels.values()).count(labels[c]) == 1
                else f"{labels[c]} (config. {c})" for c in tools}
-    signals = sorted({r["id_segnale"] for r in rows})
-    keys = {(r["id_segnale"], r["id_config_tool"]) for r in rows}
+    signals = sorted({r["signal_id"] for r in rows})
+    keys = {(r["signal_id"], r["tool_configuration_id"]) for r in rows}
     if len(keys) != len(rows):
         raise ValueError("Piu' valutazioni per la stessa coppia segnale/configurazione.")
     workbook = Workbook()
@@ -135,7 +135,7 @@ def generate_peak_amplitude_report(database_path: Path, output_directory: Path |
     specifications = (
         ("Rilevamento picchi", "Picchi SCR — rilevamento", METRICS[:3],
          ("F1 score", "Precisione (PPV)", "Recall"),
-         f"{len(signals)} segnali. Matching uno a uno con tolleranza di {evaluation['tolleranza_picco_s']:g} s. Valori da 0 a 1."),
+         f"{len(signals)} segnali. Matching uno a uno con tolleranza di {evaluation['peak_tolerance_s']:g} s. Valori da 0 a 1."),
         ("Errore picchi", "Picchi SCR — errore temporale", METRICS[3:6],
          ("MAE (s)", "RMSE (s)", "Bias (s)"),
          "Errori in secondi sulle coppie abbinate. Bias = tempo tool − tempo GT."),
@@ -147,7 +147,7 @@ def generate_peak_amplitude_report(database_path: Path, output_directory: Path |
     source_columns = {field: get_column_letter(i) for i, field in enumerate(columns, 1)}
     source_end = len(rows) + 1
     # I dati originali, inclusi TP/FP/FN e scenario, rimangono consultabili.
-    for name, title, metrics, metric_labels, note in specifications:
+    for name, title, metrics, metric_labels, notes in specifications:
         sheet = workbook.create_sheet(name)
         last_column = 2 + len(metrics) * len(tools)
         last_letter = get_column_letter(last_column)
@@ -158,7 +158,7 @@ def generate_peak_amplitude_report(database_path: Path, output_directory: Path |
         sheet["B2"] = title
         sheet["B2"].font = Font(name="Calibri", size=16, bold=True, color="243D53")
         sheet.merge_cells(start_row=3, start_column=2, end_row=3, end_column=last_column)
-        sheet["B3"] = note
+        sheet["B3"] = notes
         sheet["B3"].font = Font(name="Calibri", size=11, italic=True, color="526477")
         sheet["B3"].alignment = Alignment(wrap_text=True, vertical="center")
         sheet.row_dimensions[3].height = 32
@@ -208,7 +208,7 @@ def generate_peak_amplitude_report(database_path: Path, output_directory: Path |
         sheet.print_title_rows = "5:6"
         sheet.print_area = f"B2:{last_letter}{mean_row}"
     add_table(workbook, "Dati", columns, (
-        (f"{r['id_segnale']}_{r['id_config_tool']}", *r.values()) for r in rows
+        (f"{r['signal_id']}_{r['tool_configuration_id']}", *r.values()) for r in rows
     ))
     _add_legend(workbook, database_path, evaluation, {c: f"{labels[c]} (config. {c})" for c in tools})
     save_workbook(workbook, database_path, path, overwrite)
@@ -221,16 +221,16 @@ def generate_excel_reports(database_path: Path, output_directory: Path | None = 
     database_path = database_path.resolve()
     output_directory = (output_directory or report_directory(database_path)).resolve()
     evaluation = load_report_evaluation(database_path, evaluation_name)
-    name = evaluation["nome"]
+    name = evaluation["name"]
     paths = [output_directory / filename for filename in REPORT_FILES]
     for path in paths:
         check_output(database_path, path, overwrite)
     rows = [r for r in load_evaluations(database_path)
-            if r["id_config_valutazione"] == evaluation["id_config_valutazione"]]
+            if r["evaluation_configuration_id"] == evaluation["evaluation_configuration_id"]]
     configurations, _, _ = load_performance_metrics(database_path, name)
-    labels = {r["id_config_tool"]: r["nome_tool"] +
-              (f" {r['algoritmo']}" if r["algoritmo"] in {"TTP", "CDA"} else "") +
-              f" (config. {r['id_config_tool']})" for r in configurations}
+    labels = {r["tool_configuration_id"]: r["tool_name"] +
+              (f" {r['algorithm']}" if r["algorithm"] in {"TTP", "CDA"} else "") +
+              f" (config. {r['tool_configuration_id']})" for r in configurations}
     counts = load_event_counts(database_path, name)
     pairs = load_matched_event_pairs(database_path, name)
 
@@ -245,7 +245,7 @@ def generate_excel_reports(database_path: Path, output_directory: Path | None = 
         save_workbook(workbook, database_path, path, overwrite)
         print(f"Creato: {path}", flush=True)
 
-    print(f"Report: {name} (finestra {evaluation['tolleranza_picco_s']:g} s)", flush=True)
+    print(f"Report: {name} (finestra {evaluation['peak_tolerance_s']:g} s)", flush=True)
     figures = dataset_output_directory(database_path, "results", "figures")
     f1_png, f1_csv = create_performance_heatmaps(database_path, figures / "f1_heatmap", name)
     write("Heatmap_EDA.xlsx", [
@@ -257,26 +257,26 @@ def generate_excel_reports(database_path: Path, output_directory: Path | None = 
     count_pngs += create_bland_altman_plots(database_path, figures / "bland_altman", name, by_scenario=True)
     time_pngs = create_time_bland_altman_plots(database_path, figures / "bland_altman", name)
     amplitude_pngs = create_amplitude_bland_altman_plots(database_path, figures / "bland_altman", name)
-    common = ("id_valutazione", "id_segnale", "id_config_edart", "codice_scenario",
-              "numero_evento_gt", "numero_evento_tool")
+    common = ("evaluation_id", "signal_id", "edart_configuration_id", "scenario_code",
+              "ground_truth_event_number", "detected_event_number")
     for filename, source, columns, pngs in (
         ("Tabelle_Bland_Altman.xlsx", counts, tuple(counts[0].keys()), count_pngs),
-        ("Bland_Altman_Tempi.xlsx", pairs, common + ("frequenza_campionamento_hz",
-            "peak_sample_gt", "peak_sample_tool", "tempo_gt_s", "tempo_tool_s", "errore_picco_s"), time_pngs),
+        ("Bland_Altman_Tempi.xlsx", pairs, common + ("sampling_rate_hz",
+            "peak_sample_gt", "peak_sample_tool", "tempo_gt_s", "tempo_tool_s", "peak_error_s"), time_pngs),
         ("Bland_Altman_Ampiezze.xlsx", pairs, common + ("amplitude_gt_us",
-            "amplitude_tool_us", "errore_ampiezza_us"), amplitude_pngs),
+            "amplitude_tool_us", "amplitude_error_us"), amplitude_pngs),
     ):
         tables, pictures = [], {}
-        for configuration in sorted({r["id_config_tool"] for r in source}):
+        for configuration in sorted({r["tool_configuration_id"] for r in source}):
             title = f"Tool {configuration}"
             data = []
             for r in source:
-                if r["id_config_tool"] != configuration:
+                if r["tool_configuration_id"] != configuration:
                     continue
                 values = dict(r)
                 if filename == "Bland_Altman_Tempi.xlsx":
-                    values.update(tempo_gt_s=r["peak_sample_gt"] / r["frequenza_campionamento_hz"],
-                                  tempo_tool_s=r["peak_sample_tool"] / r["frequenza_campionamento_hz"])
+                    values.update(tempo_gt_s=r["peak_sample_gt"] / r["sampling_rate_hz"],
+                                  tempo_tool_s=r["peak_sample_tool"] / r["sampling_rate_hz"])
                 data.append(tuple(values[c] for c in columns))
             tables.append((title, columns, data))
             pictures[title] = [p for p in pngs if f"_tool_{configuration}.png" in p.name

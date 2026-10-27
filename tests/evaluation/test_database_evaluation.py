@@ -86,35 +86,35 @@ class DatabaseEvaluationTest(unittest.TestCase):
         with contextlib.closing(self.connect()) as connection, connection:
             connection.execute(
                 """
-                INSERT INTO configurazione_edart (
-                    id_config_edart, codice_scenario, descrizione,
-                    numero_segnali_previsti, lambda_scr_s, durata_s,
-                    frequenza_campionamento_hz
+                INSERT INTO edart_configuration (
+                    edart_configuration_id, scenario_code, description,
+                    planned_signal_count, lambda_scr_s, duration_s,
+                    sampling_rate_hz
                 ) VALUES (1, 'TEST', 'Scenario di test', 1, 10, 120, 32)
                 """
             )
             connection.execute(
                 """
-                INSERT INTO generazione (
-                    id_generazione, id_config_edart, indice_generazione, seed,
-                    data_generazione, numero_scr_effettivo,
-                    numero_artefatti_effettivo, stato
+                INSERT INTO generation (
+                    generation_id, edart_configuration_id, generation_index, seed,
+                    generated_at, actual_scr_count,
+                    actual_artifact_count, status
                 ) VALUES (1, 1, 1, 1234, '2026-09-21T12:00:00', 2, 0,
-                          'COMPLETATA')
+                          'COMPLETED')
                 """
             )
             connection.execute(
                 """
-                INSERT INTO segnale_eda (
-                    id_segnale, id_generazione, numero_campioni,
-                    formato_dati, percorso_file
+                INSERT INTO eda_signal (
+                    signal_id, generation_id, sample_count,
+                    data_format, file_path
                 ) VALUES (1, 1, 100, 'NPZ', 'signals/test.npz')
                 """
             )
             connection.executemany(
                 """
-                INSERT INTO evento_scr_gt (
-                    id_evento_gt, id_segnale, numero_evento, driver_sample,
+                INSERT INTO ground_truth_scr_event (
+                    ground_truth_event_id, signal_id, event_number, driver_sample,
                     onset_sample_gt, peak_sample_gt, amplitude_gt_us
                 ) VALUES (?, 1, ?, ?, ?, ?, ?)
                 """,
@@ -124,13 +124,13 @@ class DatabaseEvaluationTest(unittest.TestCase):
                 ],
             )
             tool_id = connection.execute(
-                "SELECT id_tool FROM tool_eda WHERE codice_tool = 'NEUROKIT2'"
+                "SELECT tool_id FROM eda_tool WHERE tool_code = 'NEUROKIT2'"
             ).fetchone()[0]
             tool_configuration_id = connection.execute(
                 """
-                INSERT INTO configurazione_tool (
-                    id_tool, nome_configurazione, versione_tool, algoritmo,
-                    frequenza_campionamento_hz, campo_picco, campo_ampiezza
+                INSERT INTO tool_configuration (
+                    tool_id, configuration_name, tool_version, algorithm,
+                    sampling_rate_hz, peak_field, amplitude_field
                 ) VALUES (?, 'test', 'test', 'test', 32,
                           'SCR_Peaks', 'SCR_Amplitude')
                 """,
@@ -138,18 +138,18 @@ class DatabaseEvaluationTest(unittest.TestCase):
             ).lastrowid
             execution_id = connection.execute(
                 """
-                INSERT INTO esecuzione_tool (
-                    id_segnale, id_config_tool, data_inizio, data_fine,
-                    tempo_esecuzione_ms, stato
+                INSERT INTO tool_execution (
+                    signal_id, tool_configuration_id, started_at, finished_at,
+                    execution_time_ms, status
                 ) VALUES (1, ?, '2026-09-21T12:01:00',
-                          '2026-09-21T12:01:01', 10, 'COMPLETATA')
+                          '2026-09-21T12:01:01', 10, 'COMPLETED')
                 """,
                 (tool_configuration_id,),
             ).lastrowid
             connection.executemany(
                 """
-                INSERT INTO evento_scr_tool (
-                    id_esecuzione_tool, numero_evento,
+                INSERT INTO detected_scr_event (
+                    execution_id, event_number,
                     peak_sample, amplitude_us
                 ) VALUES (?, ?, ?, ?)
                 """,
@@ -165,26 +165,26 @@ class DatabaseEvaluationTest(unittest.TestCase):
         result.write_text('{"tool":{"pipeline":{"timing_scope":"signal_processing_only"}}}',
                           encoding="utf-8")
         with contextlib.closing(self.connect()) as connection, connection:
-            connection.execute("UPDATE esecuzione_tool SET percorso_output = ?", (str(result),))
+            connection.execute("UPDATE tool_execution SET output_path = ?", (str(result),))
             connection.execute("""
-                INSERT INTO esecuzione_tool (
-                    id_segnale, id_config_tool, numero_ripetizione, data_inizio,
-                    data_fine, tempo_esecuzione_ms, stato, percorso_output
-                ) SELECT id_segnale, id_config_tool, 2, data_inizio, data_fine,
-                         0, stato, percorso_output FROM esecuzione_tool
+                INSERT INTO tool_execution (
+                    signal_id, tool_configuration_id, repetition_number, started_at,
+                    finished_at, execution_time_ms, status, output_path
+                ) SELECT signal_id, tool_configuration_id, 2, started_at, finished_at,
+                         0, status, output_path FROM tool_execution
                 """)
             connection.execute("""
-                INSERT INTO esecuzione_tool (
-                    id_segnale, id_config_tool, numero_ripetizione, data_inizio,
-                    data_fine, stato, messaggio_errore
-                ) SELECT id_segnale, id_config_tool, 3, data_inizio, data_fine,
-                         'FALLITA', 'errore test' FROM esecuzione_tool LIMIT 1
+                INSERT INTO tool_execution (
+                    signal_id, tool_configuration_id, repetition_number, started_at,
+                    finished_at, status, error_message
+                ) SELECT signal_id, tool_configuration_id, 3, started_at, finished_at,
+                         'FAILED', 'errore test' FROM tool_execution LIMIT 1
                 """)
             connection.execute("""
-                INSERT INTO esecuzione_tool (
-                    id_segnale, id_config_tool, numero_ripetizione, data_inizio, stato
-                ) SELECT id_segnale, id_config_tool, 4, data_inizio, 'IN_CORSO'
-                  FROM esecuzione_tool LIMIT 1
+                INSERT INTO tool_execution (
+                    signal_id, tool_configuration_id, repetition_number, started_at, status
+                ) SELECT signal_id, tool_configuration_id, 4, started_at, 'IN_PROGRESS'
+                  FROM tool_execution LIMIT 1
                 """)
         before = self.database_path.read_bytes()
         with patch("eda_benchmark.evaluation.tool_evaluation.export_execution_times_excel.report_directory",
@@ -196,13 +196,13 @@ class DatabaseEvaluationTest(unittest.TestCase):
         try:
             detail = list(workbook["Esecuzioni"].values)
             self.assertEqual(detail[0], (
-                "id_esecuzione_tool", "id_segnale", "codice_scenario", "nome_tool",
-                "algoritmo", "frequenza_campionamento_hz", "tempo_esecuzione_ms",
-                "data_inizio", "data_fine",
+                "execution_id", "signal_id", "scenario_code", "tool_name",
+                "algorithm", "sampling_rate_hz", "execution_time_ms",
+                "started_at", "finished_at",
             ))
             rows = [dict(zip(detail[0], row)) for row in detail[1:]]
             self.assertEqual(len(rows), 4)
-            self.assertEqual([r["tempo_esecuzione_ms"] for r in rows], [10, 0, None, None])
+            self.assertEqual([r["execution_time_ms"] for r in rows], [10, 0, None, None])
             summary = list(workbook["Riepilogo"].values)
             groups = {row[5]: row for row in summary[1:]}
             self.assertEqual(groups["signal_processing_only"][6:12], (2, 2, 5, 5, 0, 10))
@@ -220,7 +220,7 @@ class DatabaseEvaluationTest(unittest.TestCase):
 
     def test_execution_times_empty_database_does_not_create_excel(self):
         with contextlib.closing(self.connect()) as connection, connection:
-            connection.execute("DELETE FROM esecuzione_tool")
+            connection.execute("DELETE FROM tool_execution")
         output = self.database_path.parent / "empty.xlsx"
         with self.assertRaisesRegex(ValueError, "Nessuna esecuzione"):
             export_execution_times_excel(self.database_path, output)
@@ -244,23 +244,23 @@ class DatabaseEvaluationTest(unittest.TestCase):
         with contextlib.closing(self.connect()) as connection:
             configuration = connection.execute(
                 """
-                SELECT nome, tolleranza_picco_s, strategia_matching
-                FROM configurazione_valutazione
+                SELECT name, peak_tolerance_s, matching_strategy
+                FROM evaluation_configuration
                 """
             ).fetchone()
             counts = connection.execute(
                 """
                 SELECT
-                    (SELECT COUNT(*) FROM configurazione_valutazione),
-                    (SELECT COUNT(*) FROM valutazione_esecuzione),
-                    (SELECT COUNT(*) FROM abbinamento_evento)
+                    (SELECT COUNT(*) FROM evaluation_configuration),
+                    (SELECT COUNT(*) FROM execution_evaluation),
+                    (SELECT COUNT(*) FROM event_match)
                 """
             ).fetchone()
             metrics = connection.execute(
                 """
-                SELECT veri_positivi, falsi_positivi, falsi_negativi,
-                       precisione, richiamo, f1_score
-                FROM vista_metriche_valutazione
+                SELECT true_positives, false_positives, false_negatives,
+                       precision, recall, f1_score
+                FROM evaluation_metrics_view
                 """
             ).fetchone()
 
@@ -277,33 +277,33 @@ class DatabaseEvaluationTest(unittest.TestCase):
         with contextlib.closing(self.connect()) as connection, connection:
             second_id = connection.execute(
                 """
-                INSERT INTO esecuzione_tool (
-                    id_segnale, id_config_tool, numero_ripetizione,
-                    data_inizio, data_fine, tempo_esecuzione_ms, stato
-                ) SELECT id_segnale, id_config_tool, 2,
-                         data_inizio, data_fine, tempo_esecuzione_ms, stato
-                  FROM esecuzione_tool WHERE id_esecuzione_tool = 1
+                INSERT INTO tool_execution (
+                    signal_id, tool_configuration_id, repetition_number,
+                    started_at, finished_at, execution_time_ms, status
+                ) SELECT signal_id, tool_configuration_id, 2,
+                         started_at, finished_at, execution_time_ms, status
+                  FROM tool_execution WHERE execution_id = 1
                 """
             ).lastrowid
             connection.execute(
                 """
-                INSERT INTO evento_scr_tool (
-                    id_esecuzione_tool, numero_evento, peak_sample, amplitude_us
-                ) SELECT ?, numero_evento, peak_sample, amplitude_us
-                  FROM evento_scr_tool WHERE id_esecuzione_tool = 1
+                INSERT INTO detected_scr_event (
+                    execution_id, event_number, peak_sample, amplitude_us
+                ) SELECT ?, event_number, peak_sample, amplitude_us
+                  FROM detected_scr_event WHERE execution_id = 1
                 """,
                 (second_id,),
             )
         run_matching_evaluation(self.database_path)
         with contextlib.closing(self.connect()) as connection, connection:
             connection.execute(
-                "UPDATE valutazione_esecuzione SET data_valutazione = '2000-01-01'"
+                "UPDATE execution_evaluation SET evaluated_at = '2000-01-01'"
             )
             evaluations_before = connection.execute(
-                "SELECT * FROM valutazione_esecuzione ORDER BY id_valutazione"
+                "SELECT * FROM execution_evaluation ORDER BY evaluation_id"
             ).fetchall()
             pairs_before = connection.execute(
-                "SELECT * FROM abbinamento_evento ORDER BY id_abbinamento"
+                "SELECT * FROM event_match ORDER BY match_id"
             ).fetchall()
 
         calls = 0
@@ -323,10 +323,10 @@ class DatabaseEvaluationTest(unittest.TestCase):
         self.assertEqual(calls, 2)
         with contextlib.closing(self.connect()) as connection:
             self.assertEqual(connection.execute(
-                "SELECT * FROM valutazione_esecuzione ORDER BY id_valutazione"
+                "SELECT * FROM execution_evaluation ORDER BY evaluation_id"
             ).fetchall(), evaluations_before)
             self.assertEqual(connection.execute(
-                "SELECT * FROM abbinamento_evento ORDER BY id_abbinamento"
+                "SELECT * FROM event_match ORDER BY match_id"
             ).fetchall(), pairs_before)
             self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
 
@@ -345,9 +345,9 @@ class DatabaseEvaluationTest(unittest.TestCase):
         self._write_signal_npz_for_plot()
         with contextlib.closing(self.connect()) as connection, connection:
             # Conserva una sola coppia, anche se il matching ne troverebbe due.
-            connection.execute("DELETE FROM abbinamento_evento WHERE id_evento_gt = 1")
+            connection.execute("DELETE FROM event_match WHERE ground_truth_event_id = 1")
             stored_pairs = connection.execute(
-                "SELECT id_evento_gt, id_evento_tool FROM abbinamento_evento"
+                "SELECT ground_truth_event_id, detected_event_id FROM event_match"
             ).fetchall()
         original_bytes = self.database_path.read_bytes()
 
@@ -373,7 +373,7 @@ class DatabaseEvaluationTest(unittest.TestCase):
         run_matching_evaluation(self.database_path)
         self._write_signal_npz_for_plot()
         with contextlib.closing(self.connect()) as connection, connection:
-            connection.execute("DELETE FROM abbinamento_evento")
+            connection.execute("DELETE FROM event_match")
         matching = load_saved_matchings(self.database_path)[0]
         self.assertEqual(matching.pairs, ())
         paths = create_matching_plots(
@@ -386,7 +386,7 @@ class DatabaseEvaluationTest(unittest.TestCase):
         run_matching_evaluation(self.database_path)
         self._write_signal_npz_for_plot()
         with contextlib.closing(self.connect()) as connection, connection:
-            connection.execute("UPDATE configurazione_valutazione SET nome='PROVA_0_5S', tolleranza_picco_s=0.5")
+            connection.execute("UPDATE evaluation_configuration SET name='PROVA_0_5S', peak_tolerance_s=0.5")
         original = self.database_path.read_bytes()
         module = "eda_benchmark.evaluation.matching_evaluation.plot_matching"
         root = self.database_path.parent / "workspace"
@@ -429,34 +429,34 @@ class DatabaseEvaluationTest(unittest.TestCase):
     def _insert_second_signal_for_bland_altman(self) -> None:
         with contextlib.closing(self.connect()) as connection, connection:
             connection.execute(
-                "INSERT INTO configurazione_edart "
+                "INSERT INTO edart_configuration "
                 "SELECT 2, 'TEST_2', 'Secondo scenario', 1, lambda_scr_s, "
-                "lambda_art_s, snr_target_db, durata_s, frequenza_campionamento_hz "
-                "FROM configurazione_edart WHERE id_config_edart = 1"
+                "lambda_art_s, target_snr_db, duration_s, sampling_rate_hz "
+                "FROM edart_configuration WHERE edart_configuration_id = 1"
             )
             connection.execute(
-                "INSERT INTO generazione (id_generazione, id_config_edart, "
-                "indice_generazione, seed, data_generazione, stato) "
-                "VALUES (2, 2, 1, 1235, '2026-09-21T12:00:00', 'COMPLETATA')"
+                "INSERT INTO generation (generation_id, edart_configuration_id, "
+                "generation_index, seed, generated_at, status) "
+                "VALUES (2, 2, 1, 1235, '2026-09-21T12:00:00', 'COMPLETED')"
             )
             connection.execute(
-                "INSERT INTO segnale_eda (id_segnale, id_generazione, numero_campioni, "
-                "formato_dati, percorso_file) VALUES (2, 2, 100, 'NPZ', 'signals/test2.npz')"
+                "INSERT INTO eda_signal (signal_id, generation_id, sample_count, "
+                "data_format, file_path) VALUES (2, 2, 100, 'NPZ', 'signals/test2.npz')"
             )
             connection.executemany(
-                "INSERT INTO evento_scr_gt (id_evento_gt, id_segnale, numero_evento, "
+                "INSERT INTO ground_truth_scr_event (ground_truth_event_id, signal_id, event_number, "
                 "driver_sample, onset_sample_gt, peak_sample_gt, amplitude_gt_us) "
                 "VALUES (?, 2, ?, ?, ?, ?, 0.5)",
                 [(101, 1, 54, 54, 64), (102, 2, 86, 86, 96)],
             )
             execution_id = connection.execute(
-                "INSERT INTO esecuzione_tool (id_segnale, id_config_tool, data_inizio, "
-                "data_fine, tempo_esecuzione_ms, stato) "
-                "SELECT 2, id_config_tool, data_inizio, data_fine, tempo_esecuzione_ms, "
-                "stato FROM esecuzione_tool WHERE id_segnale = 1"
+                "INSERT INTO tool_execution (signal_id, tool_configuration_id, started_at, "
+                "finished_at, execution_time_ms, status) "
+                "SELECT 2, tool_configuration_id, started_at, finished_at, execution_time_ms, "
+                "status FROM tool_execution WHERE signal_id = 1"
             ).lastrowid
             connection.execute(
-                "INSERT INTO evento_scr_tool (id_esecuzione_tool, numero_evento, "
+                "INSERT INTO detected_scr_event (execution_id, event_number, "
                 "peak_sample, amplitude_us) VALUES (?, 1, 67, 0.6)",
                 (execution_id,),
             )
@@ -464,37 +464,37 @@ class DatabaseEvaluationTest(unittest.TestCase):
     def _add_second_match_in_second_scenario(self) -> None:
         self._insert_second_signal_for_bland_altman()
         with contextlib.closing(self.connect()) as connection, connection:
-            execution_id = connection.execute("SELECT id_esecuzione_tool FROM esecuzione_tool WHERE id_segnale=2").fetchone()[0]
-            connection.execute("INSERT INTO evento_scr_tool (id_esecuzione_tool,numero_evento,peak_sample,amplitude_us) VALUES (?,2,96,0.8)", (execution_id,))
+            execution_id = connection.execute("SELECT execution_id FROM tool_execution WHERE signal_id=2").fetchone()[0]
+            connection.execute("INSERT INTO detected_scr_event (execution_id,event_number,peak_sample,amplitude_us) VALUES (?,2,96,0.8)", (execution_id,))
 
     def _add_second_signal_in_each_scenario(self) -> None:
         self._add_second_match_in_second_scenario()
         with contextlib.closing(self.connect()) as connection, connection:
             for source, target in [(1, 3), (2, 4)]:
                 connection.execute(
-                    "INSERT INTO generazione (id_generazione,id_config_edart,indice_generazione,seed,data_generazione,stato) "
-                    "SELECT ?,id_config_edart,2,seed+10,data_generazione,stato FROM generazione WHERE id_generazione=?",
+                    "INSERT INTO generation (generation_id,edart_configuration_id,generation_index,seed,generated_at,status) "
+                    "SELECT ?,edart_configuration_id,2,seed+10,generated_at,status FROM generation WHERE generation_id=?",
                     (target, source),
                 )
                 connection.execute(
-                    "INSERT INTO segnale_eda (id_segnale,id_generazione,numero_campioni,formato_dati,percorso_file) "
-                    "SELECT ?,?,numero_campioni,formato_dati,? FROM segnale_eda WHERE id_segnale=?",
+                    "INSERT INTO eda_signal (signal_id,generation_id,sample_count,data_format,file_path) "
+                    "SELECT ?,?,sample_count,data_format,? FROM eda_signal WHERE signal_id=?",
                     (target, target, f"signals/test{target}.npz", source),
                 )
                 connection.execute(
-                    "INSERT INTO evento_scr_gt (id_segnale,numero_evento,driver_sample,onset_sample_gt,peak_sample_gt,amplitude_gt_us) "
-                    "SELECT ?,numero_evento,driver_sample,onset_sample_gt,peak_sample_gt,amplitude_gt_us FROM evento_scr_gt WHERE id_segnale=?",
+                    "INSERT INTO ground_truth_scr_event (signal_id,event_number,driver_sample,onset_sample_gt,peak_sample_gt,amplitude_gt_us) "
+                    "SELECT ?,event_number,driver_sample,onset_sample_gt,peak_sample_gt,amplitude_gt_us FROM ground_truth_scr_event WHERE signal_id=?",
                     (target, source),
                 )
                 execution = connection.execute(
-                    "INSERT INTO esecuzione_tool (id_segnale,id_config_tool,data_inizio,data_fine,tempo_esecuzione_ms,stato) "
-                    "SELECT ?,id_config_tool,data_inizio,data_fine,tempo_esecuzione_ms,stato FROM esecuzione_tool WHERE id_segnale=?",
+                    "INSERT INTO tool_execution (signal_id,tool_configuration_id,started_at,finished_at,execution_time_ms,status) "
+                    "SELECT ?,tool_configuration_id,started_at,finished_at,execution_time_ms,status FROM tool_execution WHERE signal_id=?",
                     (target, source),
                 ).lastrowid
                 connection.execute(
-                    "INSERT INTO evento_scr_tool (id_esecuzione_tool,numero_evento,peak_sample,amplitude_us) "
-                    "SELECT ?,numero_evento,peak_sample,amplitude_us FROM evento_scr_tool "
-                    "JOIN esecuzione_tool USING (id_esecuzione_tool) WHERE id_segnale=?",
+                    "INSERT INTO detected_scr_event (execution_id,event_number,peak_sample,amplitude_us) "
+                    "SELECT ?,event_number,peak_sample,amplitude_us FROM detected_scr_event "
+                    "JOIN tool_execution USING (execution_id) WHERE signal_id=?",
                     (execution, source),
                 )
 
@@ -547,7 +547,7 @@ class DatabaseEvaluationTest(unittest.TestCase):
 
     def test_time_bland_altman_preserves_opposite_signed_errors(self) -> None:
         with contextlib.closing(self.connect()) as connection, connection:
-            connection.execute("UPDATE evento_scr_tool SET peak_sample=39 WHERE numero_evento=2")
+            connection.execute("UPDATE detected_scr_event SET peak_sample=39 WHERE event_number=2")
         run_matching_evaluation(self.database_path)
         with patch.object(plot_bland_altman,"mean_diff_plot",wraps=plot_bland_altman.mean_diff_plot) as draw:
             plot_bland_altman.create_time_bland_altman_plots(self.database_path,self.database_path.parent/"plots")
@@ -557,8 +557,8 @@ class DatabaseEvaluationTest(unittest.TestCase):
 
     def test_time_bland_altman_uses_actual_sampling_rate(self) -> None:
         with contextlib.closing(self.connect()) as connection, connection:
-            connection.execute("UPDATE configurazione_edart SET frequenza_campionamento_hz=64")
-            connection.execute("UPDATE configurazione_tool SET frequenza_campionamento_hz=64")
+            connection.execute("UPDATE edart_configuration SET sampling_rate_hz=64")
+            connection.execute("UPDATE tool_configuration SET sampling_rate_hz=64")
         run_matching_evaluation(self.database_path)
         with patch.object(plot_bland_altman,"mean_diff_plot",wraps=plot_bland_altman.mean_diff_plot) as draw:
             plot_bland_altman.create_time_bland_altman_plots(self.database_path,self.database_path.parent/"plots")
@@ -598,9 +598,9 @@ class DatabaseEvaluationTest(unittest.TestCase):
         run_matching_evaluation(self.database_path)
         rows=load_matched_event_pairs(self.database_path)
         self.assertEqual(len(rows),4)
-        self.assertEqual([r["id_config_edart"] for r in rows],[1,1,2,2])
+        self.assertEqual([r["edart_configuration_id"] for r in rows],[1,1,2,2])
         self.assertEqual([r["peak_sample_tool"] for r in rows],[21,56,67,96])
-        self.assertEqual(len({r["id_abbinamento"] for r in rows}),4)
+        self.assertEqual(len({r["match_id"] for r in rows}),4)
         self.assertEqual(load_matched_event_pairs(self.database_path,"MISSING"),[])
         with self.assertRaisesRegex(ValueError,"Nessuna coppia SCR abbinata"):
             plot_bland_altman.create_time_bland_altman_plots(self.database_path,self.database_path.parent/"plots","MISSING")
@@ -609,10 +609,10 @@ class DatabaseEvaluationTest(unittest.TestCase):
         self._insert_second_signal_for_bland_altman()
         run_matching_evaluation(self.database_path)
         with contextlib.closing(self.connect()) as connection, connection:
-            connection.execute("DELETE FROM abbinamento_evento WHERE id_evento_gt=101")
+            connection.execute("DELETE FROM event_match WHERE ground_truth_event_id=101")
         rows=load_mean_matched_amplitudes(self.database_path,DEFAULT_EVALUATION_NAME)
-        self.assertEqual([r["numero_coppie_scr"] for r in rows],[2,0])
-        self.assertIsNone(rows[1]["ampiezza_gt_media_us"])
+        self.assertEqual([r["matched_scr_count"] for r in rows],[2,0])
+        self.assertIsNone(rows[1]["mean_gt_amplitude_us"])
         self.assertEqual(len(plot_bland_altman.create_amplitude_bland_altman_plots(self.database_path,self.database_path.parent/"plots")),1)
 
     def test_bland_altman_cli_selects_measures_per_scenario(self) -> None:
@@ -638,7 +638,7 @@ class DatabaseEvaluationTest(unittest.TestCase):
         self._add_second_signal_in_each_scenario()
         run_matching_evaluation(self.database_path)
         with contextlib.closing(self.connect()) as connection, connection:
-            connection.execute("UPDATE configurazione_valutazione SET nome='PROVA_0_5S'")
+            connection.execute("UPDATE evaluation_configuration SET name='PROVA_0_5S'")
         script=SRC_DIRECTORY/"eda_benchmark/evaluation/tool_evaluation/plot_f1_heatmap.py"
         root=self.database_path.parent/"workspace"
         original=self.database_path.read_bytes()
@@ -654,7 +654,7 @@ class DatabaseEvaluationTest(unittest.TestCase):
         run_matching_evaluation(self.database_path)
         output_path = self.database_path.parent / "viste.xlsx"
         with contextlib.closing(self.connect()) as connection, connection:
-            connection.execute("DELETE FROM abbinamento_evento WHERE id_valutazione=(SELECT MAX(id_valutazione) FROM valutazione_esecuzione)")
+            connection.execute("DELETE FROM event_match WHERE evaluation_id=(SELECT MAX(evaluation_id) FROM execution_evaluation)")
         summary = export_evaluations_excel(self.database_path, output_path)
         workbook = load_workbook(output_path)
         try:
@@ -679,7 +679,7 @@ class DatabaseEvaluationTest(unittest.TestCase):
         self._add_second_signal_in_each_scenario()
         run_matching_evaluation(self.database_path)
         with contextlib.closing(self.connect()) as connection, connection:
-            connection.execute("UPDATE configurazione_valutazione SET nome='PROVA_0_5S'")
+            connection.execute("UPDATE evaluation_configuration SET name='PROVA_0_5S'")
         original = self.database_path.read_bytes()
         output = self.database_path.parent / "report"
         figures_root = self.database_path.parent / "workspace"
@@ -719,16 +719,16 @@ class DatabaseEvaluationTest(unittest.TestCase):
         run_matching_evaluation(self.database_path)
         with contextlib.closing(self.connect()) as connection, connection:
             connection.execute("""
-                INSERT INTO configurazione_valutazione (nome, strategia_matching, tolleranza_picco_s)
-                SELECT 'ALTRA', strategia_matching, 0.5 FROM configurazione_valutazione
+                INSERT INTO evaluation_configuration (name, matching_strategy, peak_tolerance_s)
+                SELECT 'ALTRA', matching_strategy, 0.5 FROM evaluation_configuration
                 """)
             connection.execute("""
-                INSERT INTO valutazione_esecuzione (id_esecuzione_tool, id_config_valutazione, data_valutazione)
-                SELECT id_esecuzione_tool, 2, data_valutazione FROM valutazione_esecuzione
+                INSERT INTO execution_evaluation (execution_id, evaluation_configuration_id, evaluated_at)
+                SELECT execution_id, 2, evaluated_at FROM execution_evaluation
                 """)
         with self.assertRaisesRegex(ValueError, "--evaluation-name"):
             load_report_evaluation(self.database_path)
-        self.assertEqual(load_report_evaluation(self.database_path, "ALTRA")["nome"], "ALTRA")
+        self.assertEqual(load_report_evaluation(self.database_path, "ALTRA")["name"], "ALTRA")
 
     def test_peak_tables_align_signals_and_keep_undefined_metrics_blank(self) -> None:
         self._add_second_signal_in_each_scenario()
@@ -737,7 +737,7 @@ class DatabaseEvaluationTest(unittest.TestCase):
         output = self.database_path.parent / "tables"
         path = generate_peak_amplitude_report(self.database_path, output)
         with contextlib.closing(self.connect()) as connection:
-            expected = connection.execute("SELECT * FROM vista_metriche_valutazione ORDER BY id_segnale").fetchall()
+            expected = connection.execute("SELECT * FROM evaluation_metrics_view ORDER BY signal_id").fetchall()
             self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
         workbook = load_workbook(path)
         try:
@@ -747,9 +747,9 @@ class DatabaseEvaluationTest(unittest.TestCase):
             fields = {name: i for i, name in enumerate(source[0])}
             self.assertEqual(len(source) - 1, len(expected))
             by_key = {r[0]: r for r in source[1:]}
-            for name, metrics in (("Rilevamento picchi", ("f1_score", "precisione", "recall")),
-                                  ("Errore picchi", ("mae_picco_s", "rmse_picco_s", "bias_picco_s")),
-                                  ("Errore ampiezze", ("mae_ampiezza_us", "rmse_ampiezza_us", "bias_ampiezza_us"))):
+            for name, metrics in (("Rilevamento picchi", ("f1_score", "precision", "recall")),
+                                  ("Errore picchi", ("peak_mae_s", "peak_rmse_s", "peak_bias_s")),
+                                  ("Errore ampiezze", ("amplitude_mae_us", "amplitude_rmse_us", "amplitude_bias_us"))):
                 sheet = workbook[name]
                 self.assertEqual(sheet.freeze_panes, "C7")
                 self.assertEqual([sheet.cell(r, 2).value for r in range(7, 11)], [1, 2, 3, 4])

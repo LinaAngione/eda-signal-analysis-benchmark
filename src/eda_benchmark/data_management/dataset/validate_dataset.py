@@ -43,7 +43,7 @@ def validate_dataset(database_path: Path) -> dict[str, int]:
     generations = data["generations"]
     _require(len(generations) == expected_generations,
              f"Generazioni trovate: {len(generations)}; attese: {expected_generations}.")
-    _require(all(row[3] == "COMPLETATA" for row in generations),
+    _require(all(row[3] == "COMPLETED" for row in generations),
              "Esistono generazioni non completate.")
     _require(all(row[7] is not None for row in generations),
              "Esistono generazioni senza segnale.")

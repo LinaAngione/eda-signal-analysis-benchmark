@@ -4,6 +4,19 @@ Bachelor's thesis project focused on comparing tools and
 pipelines for electrodermal activity (EDA) signal processing and feature
 extraction.
 
+## Database in inglese (26 ottobre 2026)
+
+Tabelle, colonne, viste, indici e trigger usano nomi inglesi. I database operativi
+sono ora `data/generated/<dataset>/eda_dataset_en.sqlite3`; il default resta
+il dataset `prototype`. Gli originali `eda_dataset.sqlite3` e tutti i file dei
+segnali e degli output esistenti sono conservati senza modifiche.
+
+Per i comandi con `--database`, selezionare la copia `_en.sqlite3`. La
+[documentazione dello schema](docs/database_english_schema.md) contiene la
+corrispondenza completa dei nomi, la procedura di migrazione e le verifiche.
+Il vecchio database `single_signal` usa uno schema precedente ed è conservato
+come archivio, separato dai cinque dataset del benchmark migrati.
+
 ## Project structure
 
 - `src/eda_benchmark/`: codice del progetto. Gli script di `data_management/`
@@ -80,11 +93,11 @@ python src/eda_benchmark/data_management/dataset/validate_dataset.py
 ```
 
 Il database operativo conserva il percorso
-`data/generated/prototype/eda_dataset.sqlite3`; la riorganizzazione riguarda
+`data/generated/prototype/eda_dataset_en.sqlite3`; la riorganizzazione riguarda
 le cartelle del codice.
 
 Ogni nuova generazione riceve un seed casuale a 32 bit, salvato nella colonna
-`generazione.seed` prima di produrre il segnale. I seed sono univoci all'interno
+`generation.seed` prima di produrre il segnale. I seed sono univoci all'interno
 del database. Un nuovo database riceve nuove estrazioni; rilanciando i comandi
 sullo stesso database, le generazioni gia' registrate conservano i propri seed.
 Con lo stesso seed, gli stessi parametri e lo stesso ambiente del generatore
@@ -106,9 +119,9 @@ chiuderlo prima di rilanciare lo script.
 ### Modificare le quantita' del dataset
 
 In `src/eda_benchmark/data_management/dataset/insert_scenario.py`,
-`COMMON["numero_segnali_previsti"]` imposta la quantita' predefinita per scenario.
+`COMMON["planned_signal_count"]` imposta la quantita' predefinita per scenario.
 Per esempio, `20` con i dieci scenari iniziali produce 200 segnali. Per una
-quantita' diversa in uno scenario, aggiungere `numero_segnali_previsti=15`
+quantita' diversa in uno scenario, aggiungere `planned_signal_count=15`
 alla sua chiamata `_scenario(...)`. Gli scenari possono essere aggiunti o
 rimossi dalla lista `SCENARIOS`, usando codici univoci e conteggi positivi.
 Il generatore e il validatore ricavano automaticamente il totale previsto
@@ -119,7 +132,7 @@ Per applicare modifiche, scegliere un database in una nuova cartella e passare
 lo stesso percorso a tutti gli script. Esempio, dalla cartella del progetto:
 
 ```powershell
-$nuovoDb = "data/generated/prova2/eda_dataset.sqlite3"
+$nuovoDb = "data/generated/prova2/eda_dataset_en.sqlite3"
 python src/eda_benchmark/data_management/dataset/init_database.py --database $nuovoDb
 python src/eda_benchmark/data_management/dataset/insert_scenario.py --database $nuovoDb
 python src/eda_benchmark/data_management/dataset/generate_and_store_signal.py --database $nuovoDb
@@ -214,7 +227,7 @@ python src/eda_benchmark/evaluation/tool_evaluation/export_evaluations_excel.py
 ```
 
 L'esportatore sostituisce il precedente CSV. `Viste_database.xlsx` contiene
-esattamente due schede, `vista_confronto_eventi` e `vista_metriche_valutazione`,
+esattamente due schede, `event_comparison_view` e `evaluation_metrics_view`,
 con tutte le colonne e tutte le valutazioni presenti nel database. Le formule
 e le unita' sono documentate nella nota della prima intestazione di ogni scheda.
 Accetta `--database` e `--output`; protegge il file SQLite e richiede
@@ -223,7 +236,7 @@ Accetta `--database` e `--output`; protegge il file SQLite e richiede
 Per esportare i tempi di esecuzione gia' registrati dai tool:
 
 ```powershell
-python src/eda_benchmark/evaluation/tool_evaluation/export_execution_times_excel.py --database data/generated/prova_0_7s/eda_dataset.sqlite3
+python src/eda_benchmark/evaluation/tool_evaluation/export_execution_times_excel.py --database data/generated/prova_0_7s/eda_dataset_en.sqlite3
 ```
 
 Il file viene salvato in
@@ -243,7 +256,7 @@ Per generare automaticamente tutti i report della prova a 0,7 s, dal terminale
 PowerShell nella cartella del progetto:
 
 ```powershell
-python src/eda_benchmark/evaluation/tool_evaluation/generate_excel_reports.py --database data/generated/prova_0_7s/eda_dataset.sqlite3
+python src/eda_benchmark/evaluation/tool_evaluation/generate_excel_reports.py --database data/generated/prova_0_7s/eda_dataset_en.sqlite3
 ```
 
 Lo script crea sette file in `outputs/reports/prova_0_7s/`: `Heatmap_EDA.xlsx`,
@@ -278,7 +291,7 @@ multiple dello stesso tool hanno colonne distinte.
 Per aggiornare soltanto queste tabelle, senza rigenerare gli altri report:
 
 ```powershell
-python src/eda_benchmark/evaluation/tool_evaluation/generate_excel_reports.py --database data/generated/prova_0_7s/eda_dataset.sqlite3 --tables-only --overwrite
+python src/eda_benchmark/evaluation/tool_evaluation/generate_excel_reports.py --database data/generated/prova_0_7s/eda_dataset_en.sqlite3 --tables-only --overwrite
 ```
 
 ## Bland-Altman dei conteggi SCR
@@ -297,7 +310,7 @@ salva tre PNG complessivi e 30 PNG separati per tool e scenario (10 segnali
 per gruppo) in `results/figures/<dataset>/bland_altman/`. Accetta
 `--database`, `--output-directory` e `--evaluation-name` per scegliere dati e
 destinazione. Ogni punto rappresenta un segnale: l'asse X e' la media dei due
-conteggi, l'asse Y e' `numero_eventi_tool - numero_eventi_gt`. Le linee sono
+conteggi, l'asse Y e' `detected_event_count - ground_truth_event_count`. Le linee sono
 la differenza media e i limiti di concordanza (media +/- 1,96 deviazioni
 standard delle differenze). Un valore positivo indica che il tool rileva piu'
 eventi della ground truth. Il diagramma dei conteggi non mostra quali singoli
@@ -327,7 +340,7 @@ python src/eda_benchmark/evaluation/tool_evaluation/plot_bland_altman.py --measu
 ```
 
 Ogni punto rappresenta un match, senza medie per segnale. Per i tempi si usa
-`peak_sample / frequenza_campionamento_hz`, in secondi dall'inizio del segnale.
+`peak_sample / sampling_rate_hz`, in secondi dall'inizio del segnale.
 Per le ampiezze si usano i valori nativi GT e tool in microsiemens. L'asse X
 rimane la media dei due valori della singola coppia; l'asse Y e' tool meno GT.
 Le coppie con ampiezze mancanti/non finite sono escluse dal solo confronto
@@ -349,7 +362,7 @@ entro la tolleranza scelta, senza falsi positivi/falsi negativi. Le ampiezze
 mantengono le proprie definizioni native, senza armonizzazione.
 
 I dati provengono da `load_matched_event_pairs()` e dalla vista canonica
-`vista_confronto_eventi`. Il database e il matching restano in sola lettura.
+`event_comparison_view`. Il database e il matching restano in sola lettura.
 Senza `--measure` si generano conteggi, tempi e ampiezze; `both` seleziona
 conteggi e tempi. I grafici dei conteggi mantengono un punto per segnale.
 
@@ -374,7 +387,7 @@ I file vengono salvati in `results/figures/<dataset>/f1_heatmap/`. Per scegliere
 database, una cartella di output o una diversa configurazione di valutazione,
 usare `--database`, `--output-directory` e `--evaluation-name`.
 
-`tempo_esecuzione_ms` measures signal-processing work for NeuroKit2
+`execution_time_ms` measures signal-processing work for NeuroKit2
 (`eda_clean`, `eda_phasic`, `eda_peaks`) and Ledalab. TTP includes internal
 smoothing, peak detection and the amplitude threshold; CDA includes
 decomposition, reconstruction of individual SCRs, peak extraction and the
@@ -411,13 +424,13 @@ La tolleranza del matching e' 0,5 secondi: a 32 Hz corrisponde a 16 campioni,
 con il limite incluso. Python calcola gli abbinamenti; le metriche sono
 calcolate soltanto dalle viste definite in `init_tool_database.py`:
 
-- `vista_confronto_eventi`: errori di picco in campioni e secondi, errore
+- `event_comparison_view`: errori di picco in campioni e secondi, errore
   di ampiezza in microsiemens e relativo errore assoluto, per ogni coppia.
-- `vista_metriche_valutazione`: TP, FP, FN, precisione, recall (`richiamo`),
+- `evaluation_metrics_view`: TP, FP, FN, precisione, recall (`recall`),
   F1 e MAE, RMSE, bias del tempo del picco e dell'ampiezza, per valutazione.
 
 Il bias del tempo del picco e' la media di
-`(picco_tool - picco_ground_truth) / frequenza_campionamento_hz`, in secondi:
+`(picco_tool - picco_ground_truth) / sampling_rate_hz`, in secondi:
 un valore positivo indica ritardo, un valore negativo anticipo. Il bias
 dell'ampiezza e' la media di `ampiezza_tool - ampiezza_ground_truth`, in
 microsiemens. MAE, RMSE e bias usano soltanto le coppie abbinate; senza coppie
@@ -489,7 +502,7 @@ Le opzioni `--database` e `--output-directory` selezionano origine e destinazion
 
 ```powershell
 python src/eda_benchmark/evaluation/tool_evaluation/plot_violin.py
-python src/eda_benchmark/evaluation/tool_evaluation/plot_violin.py --database data/generated/230_segnali_seed_casuali/eda_dataset.sqlite3
+python src/eda_benchmark/evaluation/tool_evaluation/plot_violin.py --database data/generated/230_segnali_seed_casuali/eda_dataset_en.sqlite3
 ```
 
 Salva `violin_metriche.png` in `results/figures/<dataset>/violin`:
