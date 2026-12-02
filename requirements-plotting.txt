@@ -1,3 +1,0 @@
-# Diagrammi di Bland-Altman per le valutazioni SCR.
-statsmodels==0.15.0
-matplotlib>=3.10,<4

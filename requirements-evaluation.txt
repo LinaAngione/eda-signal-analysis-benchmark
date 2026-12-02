@@ -1,2 +1,0 @@
-# Dipendenza dell'implementazione SciPy del matching SCR Liu-Haralick.
-scipy==1.18.1

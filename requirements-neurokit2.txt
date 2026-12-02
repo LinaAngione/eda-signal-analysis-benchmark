@@ -1,2 +1,0 @@
-# Versione usata per l'esperimento NeuroKit2 della tesi.
-neurokit2==0.2.13

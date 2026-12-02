@@ -1,5 +1,7 @@
 # Ambiente dell'esperimento definitivo della tesi (Python 3.14.2).
--r requirements-dataset.txt
--r requirements-evaluation.txt
--r requirements-neurokit2.txt
--r requirements-plotting.txt
+numpy==2.5.2
+scipy==1.18.1
+matplotlib==3.11.1
+openpyxl==3.1.5
+neurokit2==0.2.13
+statsmodels==0.15.0
