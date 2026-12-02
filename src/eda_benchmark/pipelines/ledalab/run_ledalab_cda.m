@@ -1,4 +1,4 @@
-function [ledalab_version, processing_ms] = run_ledalab_cda( ...
+function [ledalab_version, processing_ms, native_scr_count] = run_ledalab_cda( ...
         input_file, output_file, ledalab_dir, ...
         amplitude_min_us, optimize_initial_values)
 % Esegue Ledalab CDA ed esporta il picco della SCR ricostruita e l'ampiezza.
@@ -68,16 +68,23 @@ amplitude_us = amplitude_us(order);
 % Il matching del benchmark rappresenta ogni posizione temporale una sola
 % volta. Se piu' componenti CDA ricostruite hanno esattamente lo stesso picco,
 % conserva quella con ampiezza maggiore.
-keep = [true; diff(double(peak_sample)) ~= 0];
-peak_sample = peak_sample(keep);
-peak_time_s = peak_time_s(keep);
-amplitude_us = amplitude_us(keep);
+if ~isempty(peak_sample)
+    keep = [true; diff(double(peak_sample)) ~= 0];
+    peak_sample = peak_sample(keep);
+    peak_time_s = peak_time_s(keep);
+    amplitude_us = amplitude_us(keep);
+end
 processing_ms = toc(processing_timer) * 1000;
 
 results = table(peak_sample(:), peak_time_s(:), amplitude_us(:), ...
     'VariableNames', {'peak_sample', 'peak_time_s', 'amplitude_us'});
 writetable(results, output_file);
 
+native_scr_count = [];
+if nargout ~= 2
+    native_scr_count = export_native_scr_count('CDA', amplitude_min_us, output_file);
+    fprintf('LEDALAB_NATIVE_SCR_COUNT=%d\n', native_scr_count);
+end
 ledalab_version = leda2.intern.versiontxt;
 fprintf('LEDALAB_VERSION=%s\n', ledalab_version);
 fprintf('LEDALAB_PROCESSING_MS=%.17g\n', processing_ms);

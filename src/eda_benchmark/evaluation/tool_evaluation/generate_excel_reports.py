@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import math
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -26,12 +27,15 @@ from eda_benchmark.evaluation.tool_evaluation.export_evaluations_excel import ( 
     report_directory, save_workbook,
 )
 from eda_benchmark.evaluation.tool_evaluation.plot_f1_heatmap import (  # noqa: E402
-    _summarize_scores, create_performance_heatmaps,
+    _summarize_scores,
 )
 from eda_benchmark.evaluation.tool_evaluation.plot_bland_altman import (  # noqa: E402
     create_bland_altman_plots, create_time_bland_altman_plots,
     create_amplitude_bland_altman_plots,
 )
+from eda_benchmark.evaluation.tool_evaluation.plot_heatmaps import create_comparison_heatmaps
+from eda_benchmark.evaluation.tool_evaluation.plot_violin import create_violin_plots
+from eda_benchmark.evaluation.tool_evaluation.plot_bland_altman_summary import create_bland_altman_summary
 from eda_benchmark.utils.paths import dataset_output_directory  # noqa: E402
 
 REPORT_FILES = (
@@ -78,6 +82,27 @@ def _summary_table(rows, labels, by_scenario: bool = False):
              "N definiti", "Media", "Mediana", "DS campionaria"), result)
 
 
+def _native_count_summary(rows, labels):
+    groups = defaultdict(list)
+    for row in rows:
+        tool = labels[row["tool_configuration_id"]]
+        groups[tool, "Tutti"].append(row)
+        groups[tool, row["scenario_code"]].append(row)
+    summary = []
+    for (tool, scenario), group in sorted(groups.items()):
+        measured = [r for r in group if r["native_scr_count"] is not None]
+        n = len(measured)
+        differences = [r["native_minus_gt"] for r in measured]
+        summary.append((tool, scenario, len(group), n,
+                        sum(r["ground_truth_event_count"] for r in measured) if n else None,
+                        sum(r["native_scr_count"] for r in measured) if n else None,
+                        sum(differences) / n if n else None,
+                        sum(abs(d) for d in differences) / n if n else None,
+                        math.sqrt(sum(d*d for d in differences) / n) if n else None))
+    return ("Metodo", "Scenario", "N segnali", "N disponibili", "GT (disponibili)",
+            "Conteggio nativo", "Bias (SCR/segnale)", "MAE (SCR/segnale)", "RMSE (SCR/segnale)"), summary
+
+
 def _read_heatmap_summary(path: Path):
     with path.open(encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)
@@ -85,8 +110,8 @@ def _read_heatmap_summary(path: Path):
         rows = []
         for raw in reader:
             rows.append(tuple(
-                None if value == "" else int(value) if key.startswith(("id_", "n_"))
-                else float(value) if key in {"media", "mediana", "deviazione_standard"}
+                None if value == "" else int(value) if (key.startswith(("id_", "n_")) or key in {"tool_configuration_id", "edart_configuration_id"})
+                else float(value) if key in {"media", "mediana", "deviazione_standard", "valore"}
                 else value for key, value in raw.items()
             ))
     return columns, rows
@@ -121,7 +146,7 @@ def generate_peak_amplitude_report(database_path: Path, output_directory: Path |
     labels = {r["tool_configuration_id"]: r["tool_name"] +
               (f" {r['algorithm']}" if r["algorithm"] in {"TTP", "CDA"} else "")
               for r in configurations}
-    # Come nel modello: TTP, CDA, NeuroKit2. Altre configurazioni restano distinte.
+    # Ordine delle colonne: TTP, CDA, NeuroKit2; a parita' di metodo, ID configurazione.
     order = {"Ledalab TTP": 0, "Ledalab CDA": 1, "NeuroKit2": 2}
     tools = sorted({r["tool_configuration_id"] for r in rows}, key=lambda c: (order.get(labels[c], 3), c))
     headers = {c: labels[c] if list(labels.values()).count(labels[c]) == 1
@@ -217,7 +242,8 @@ def generate_peak_amplitude_report(database_path: Path, output_directory: Path |
 
 
 def generate_excel_reports(database_path: Path, output_directory: Path | None = None,
-                           evaluation_name: str | None = None, *, overwrite: bool = False) -> list[Path]:
+                           evaluation_name: str | None = None, *, overwrite: bool = False,
+                           figures_directory: Path | None = None) -> list[Path]:
     database_path = database_path.resolve()
     output_directory = (output_directory or report_directory(database_path)).resolve()
     evaluation = load_report_evaluation(database_path, evaluation_name)
@@ -246,21 +272,29 @@ def generate_excel_reports(database_path: Path, output_directory: Path | None = 
         print(f"Creato: {path}", flush=True)
 
     print(f"Report: {name} (finestra {evaluation['peak_tolerance_s']:g} s)", flush=True)
-    figures = dataset_output_directory(database_path, "results", "figures")
-    f1_png, f1_csv = create_performance_heatmaps(database_path, figures / "f1_heatmap", name)
-    write("Heatmap_EDA.xlsx", [
-        ("F1", *_read_heatmap_summary(f1_csv)),
-    ], {"F1": [f1_png]})
+    figures = figures_directory or dataset_output_directory(database_path, "results", "figures")
+    heatmap_tables, heatmap_images = [], {}
+    for sheet, (png, summary) in create_comparison_heatmaps(database_path, figures / "heatmaps", name).items():
+        heatmap_tables.append((sheet, *_read_heatmap_summary(summary)))
+        heatmap_images[sheet] = [png]
+    native_summary = _native_count_summary(counts, labels)
+    write("Heatmap_EDA.xlsx", heatmap_tables, heatmap_images)
 
-    # I grafici e i loro calcoli restano negli script originali.
-    count_pngs = create_bland_altman_plots(database_path, figures / "bland_altman", name)
-    count_pngs += create_bland_altman_plots(database_path, figures / "bland_altman", name, by_scenario=True)
+    # I moduli Bland-Altman generano i grafici da inserire nei report Excel.
+    count_pngs = []
+    missing_counts = sum(row["native_scr_count"] is None for row in counts)
+    if missing_counts:
+        print(f"Bland–Altman conteggi omesso: conteggi nativi mancanti per {missing_counts}/{len(counts)} valutazioni.")
+    else:
+        count_pngs = create_bland_altman_plots(database_path, figures / "bland_altman", name)
+        count_pngs += create_bland_altman_plots(database_path, figures / "bland_altman", name, by_scenario=True)
     time_pngs = create_time_bland_altman_plots(database_path, figures / "bland_altman", name)
-    amplitude_pngs = create_amplitude_bland_altman_plots(database_path, figures / "bland_altman", name)
+    amplitude_pngs = create_amplitude_bland_altman_plots(database_path, figures / "bland_altman", name, skip_insufficient=True)
     common = ("evaluation_id", "signal_id", "edart_configuration_id", "scenario_code",
               "ground_truth_event_number", "detected_event_number")
     for filename, source, columns, pngs in (
-        ("Tabelle_Bland_Altman.xlsx", counts, tuple(counts[0].keys()), count_pngs),
+        ("Tabelle_Bland_Altman.xlsx", counts,
+         tuple(column for column in counts[0].keys() if column != "detected_event_count"), count_pngs),
         ("Bland_Altman_Tempi.xlsx", pairs, common + ("sampling_rate_hz",
             "peak_sample_gt", "peak_sample_tool", "tempo_gt_s", "tempo_tool_s", "peak_error_s"), time_pngs),
         ("Bland_Altman_Ampiezze.xlsx", pairs, common + ("amplitude_gt_us",
@@ -272,6 +306,8 @@ def generate_excel_reports(database_path: Path, output_directory: Path | None = 
             data = []
             for r in source:
                 if r["tool_configuration_id"] != configuration:
+                    continue
+                if filename == "Bland_Altman_Ampiezze.xlsx" and r["amplitude_error_us"] is None:
                     continue
                 values = dict(r)
                 if filename == "Bland_Altman_Tempi.xlsx":
@@ -286,8 +322,11 @@ def generate_excel_reports(database_path: Path, output_directory: Path | None = 
     generate_peak_amplitude_report(database_path, output_directory, name, overwrite=overwrite)
     write("Riepilogo_confronto_tool.xlsx", [
         ("Riepilogo", *_summary_table(rows, labels)),
+        ("Conteggi nativi", *native_summary),
         ("Scenari", *_summary_table(rows, labels, by_scenario=True)),
     ])
+    create_violin_plots(database_path, figures / "violin", name)
+    create_bland_altman_summary(database_path, figures / "bland_altman_summary", name)
     export_evaluations_excel(database_path, paths[-1], overwrite=overwrite)
     print(f"Creato: {paths[-1]}", flush=True)
     return paths
@@ -297,9 +336,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database", type=Path, default=DEFAULT_DATABASE_PATH)
     parser.add_argument("--output-directory", type=Path)
+    parser.add_argument("--figures-directory", type=Path, help="Cartella separata per le figure del report.")
     parser.add_argument("--evaluation-name", help="Necessario se il database contiene piu' valutazioni.")
     parser.add_argument("--tables-only", action="store_true", help="Genera solo le tabelle picchi e ampiezze, senza rigenerare gli altri report e grafici.")
     parser.add_argument("--overwrite", action="store_true", help="Sostituisce i report gia' presenti nella cartella scelta.")
     args = parser.parse_args()
-    generate = generate_peak_amplitude_report if args.tables_only else generate_excel_reports
-    generate(args.database, args.output_directory, args.evaluation_name, overwrite=args.overwrite)
+    if args.tables_only:
+        generate_peak_amplitude_report(args.database, args.output_directory, args.evaluation_name, overwrite=args.overwrite)
+    else:
+        generate_excel_reports(args.database, args.output_directory, args.evaluation_name,
+                               overwrite=args.overwrite, figures_directory=args.figures_directory)

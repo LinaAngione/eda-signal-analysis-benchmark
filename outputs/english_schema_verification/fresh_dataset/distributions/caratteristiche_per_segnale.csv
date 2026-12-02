@@ -1,3 +1,0 @@
-﻿signal_id,generation_id,scenario_code,description,duration_s,sampling_rate_hz,sample_count,ground_truth_peak_count,picchi_al_minuto,ampiezza_media_scr_us,ampiezza_mediana_scr_us
-1,1,SMOKE_TEST,Independent integration test,120.0,32.0,3840,12,6.0,0.36273374194330493,0.3312842347981123
-2,2,SMOKE_TEST,Independent integration test,120.0,32.0,3840,9,4.5,0.3347758406992264,0.3096513307781021

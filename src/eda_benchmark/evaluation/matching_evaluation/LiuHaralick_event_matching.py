@@ -21,7 +21,6 @@ from scipy.optimize import linear_sum_assignment
 from .event_matching_common import (
     EventMatch,
     MatchingResult,
-    tolerance_seconds_to_samples,
     validate_peaks,
     validate_tolerance_samples,
 )
@@ -62,7 +61,6 @@ def match_events_one_to_one(
     sorted_ground_truth = sorted(enumerate(ground_truth), key=lambda item: item[1])
     sorted_detections = sorted(enumerate(detections), key=lambda item: item[1])
 
-
     gt_count = len(sorted_ground_truth)
     detection_count = len(sorted_detections)
 
@@ -73,23 +71,12 @@ def match_events_one_to_one(
             unmatched_detection_indices=tuple(range(detection_count)),
         )
 
-    # Nel paper le coppie incompatibili ricevono un costo finito ma molto
-    # grande. Il +1 rende la priorita' lessicografica rigorosa anche quando
-    # tutte le coppie valide hanno errore esattamente pari alla tolleranza.
-
-    #Numero massimo di coppie valide possibili, per calcolare il costo di una ghost pair(coppia incompatibile)
+    # La penalita' supera il massimo errore totale delle coppie valide:
+    # perdere un abbinamento non puo' ridurre il costo dell'assegnamento.
     maximum_pair_count = min(gt_count, detection_count)
-    #Una coppia è valida quando l'errore temporale assoluto è minore o uguale alla tolleranza,
-    # quindi il massimo errore assoluto possibile per una coppia valida è la tolleranza stessa. 
-    # Il costo di una ghost pair deve essere maggiore del massimo errore totale possibile
-    # per tutte le coppie valide, quindi si calcola come maximum_pair_count * tolerance_samples + 1.
     ghost_cost = maximum_pair_count * tolerance_samples + 1
 
-    # Calcolo della matrice dei costi:
-    # costruisce una matrice contenente la distanza tra ogni picco ground truth e ogni picco rilevato.
-    # Le righe rappresentano i picchi ground truth e le colonne rappresentano i picchi rilevati.
-    # Per esempio, absolute_errors[i][j] rappresenta l'errore assoluto tra il picco ground truth i e il picco rilevato j.
-    # Il valore sarà il costo(distanza)
+    # Righe: eventi ground truth; colonne: eventi rilevati.
     absolute_errors = [
         [
             abs(detection_peak - gt_peak)
@@ -98,10 +85,7 @@ def match_events_one_to_one(
         for _, gt_peak in sorted_ground_truth
     ]
 
-    # Costruzione della matrice dei costi finale:
-    # La matrice dei costi finale viene costruita sostituendo gli errori assoluti, di prima, che superano la tolleranza, con il costo di una ghost pair.
-    # In questo modo, la matrice dei costi finale contiene i costi per tutte le coppie valide e
-    # assegna un costo elevato alle coppie incompatibili, garantendo che l'algoritmo di assegnamento minimizzi il numero di coppie incompatibili.
+    # Le coppie oltre la tolleranza ricevono la penalita' delle ghost pairs.
     cost_matrix = [
         [
             error if error <= tolerance_samples else ghost_cost
@@ -110,11 +94,6 @@ def match_events_one_to_one(
         for row in absolute_errors
     ]
 
-    #Assegnamento ottimale dei picchi ground truth ai picchi rilevati:
-    # Utilizza l'algoritmo di assegnamento lineare (linear_sum_assignment) per trovare 
-    # l'assegnamento ottimale dei picchi ground truth ai picchi rilevati,
-    #  minimizzando il costo totale. L'algoritmo restituisce due array: gt_positions e detection_positions, 
-    # che contengono gli indici dei picchi ground truth e dei picchi rilevati assegnati tra loro.
     gt_positions, detection_positions = linear_sum_assignment(cost_matrix)
     matches = []
     for gt_position, detection_position in zip(
@@ -126,7 +105,6 @@ def match_events_one_to_one(
         gt_index, gt_peak = sorted_ground_truth[gt_position]
         detection_index, detection_peak = sorted_detections[detection_position]
 
-        #Ogni coppi valida trovata viene salvata come oggetto EventMatch, che contiene gli indici e i picchi corrispondenti.
         matches.append(
             EventMatch(
                 ground_truth_index=gt_index,
@@ -138,7 +116,7 @@ def match_events_one_to_one(
 
     matched_gt = {match.ground_truth_index for match in matches}
     matched_detections = {match.detection_index for match in matches}
-    
+
     return MatchingResult(
         matches=tuple(matches),
         unmatched_ground_truth_indices=tuple(

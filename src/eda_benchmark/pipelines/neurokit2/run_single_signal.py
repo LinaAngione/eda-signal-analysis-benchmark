@@ -14,9 +14,8 @@ SRC_DIRECTORY = Path(__file__).resolve().parents[3]
 if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
 
+from eda_benchmark.data_management.function_db.function_db import DEFAULT_DATABASE_PATH, Detection
 from eda_benchmark.pipelines.common_tool.common_tool import (  # noqa: E402
-    DEFAULT_DATABASE_PATH,
-    PROJECT_ROOT,
     PipelineResult,
     load_signal,
     save_results,
@@ -25,7 +24,6 @@ from eda_benchmark.pipelines.common_tool.common_tool import (  # noqa: E402
 
 from eda_benchmark.utils.paths import dataset_output_directory  # noqa: E402
 
-DEFAULT_OUTPUT_ROOT = dataset_output_directory(DEFAULT_DATABASE_PATH, "outputs", "tool_outputs") / "neurokit2" / "single_signal"
 
 
 def run_neurokit2(
@@ -36,8 +34,10 @@ def run_neurokit2(
     phasic_method: str = "highpass",
     phasic_cutoff_hz: float = 0.05,
     peaks_method: str = "neurokit",
-) -> tuple[list[tuple[int, int, float, float]], str, float]:
-    """Pulisce il segnale, estrae la parte fasica e trova i picchi SCR."""
+    *,
+    peak_counts: dict[str, int] | None = None,
+) -> tuple[list[Detection], str, float]:
+    """Trova le SCR; se richiesto, restituisce anche i conteggi nel dizionario."""
 
     import neurokit2 as nk
 
@@ -53,7 +53,7 @@ def run_neurokit2(
         method=phasic_method,
         cutoff=phasic_cutoff_hz,
     )
-    _, info = nk.eda_peaks(
+    peak_signals, info = nk.eda_peaks(
         decomposed["EDA_Phasic"],
         sampling_rate=sampling_rate_hz,
         method=peaks_method,
@@ -61,29 +61,22 @@ def run_neurokit2(
     )
     elapsed_ms = (time.perf_counter() - started) * 1000
 
-    # Una tupla contiene: numero evento, campione e tempo del picco, ampiezza.
-    # NeuroKit2 mantiene in ``SCR_Peaks`` anche l'eventuale picco precedente
-    # al primo onset; per quel picco ``SCR_Amplitude`` vale NaN. Non e' un
-    # evento completo picco-onset e non puo' contribuire alle metriche di
-    # ampiezza, quindi viene escluso in modo esplicito.
-    detections = [
-        (
-            event_number,
-            int(peak_sample),
-            int(peak_sample) / sampling_rate_hz,
-            float(amplitude_us),
+    detections: list[Detection] = []
+    for peak, amplitude in zip(info["SCR_Peaks"], info["SCR_Amplitude"], strict=True):
+        if not np.isfinite(peak) or not float(peak).is_integer() or not 0 <= peak < len(observed_eda):
+            continue
+        sample = int(peak)
+        value = float(amplitude) if np.isfinite(amplitude) and amplitude > 0 else None
+        detections.append((len(detections) + 1, sample, sample / sampling_rate_hz, value))
+    if peak_counts is not None:
+        native_summary = nk.eda_intervalrelated(peak_signals, sampling_rate=sampling_rate_hz)
+        peak_counts.update(
+            native_scr_count=int(native_summary["SCR_Peaks_N"].iloc[0]),
+            scr_peaks_count=len(info["SCR_Peaks"]),
+            detections_count=len(detections),
+            missing_amplitude_count=sum(event[3] is None for event in detections),
+            excluded_peak_count=len(info["SCR_Peaks"]) - len(detections),
         )
-        for event_number, (peak_sample, amplitude_us) in enumerate(
-            (
-                (peak_sample, amplitude_us)
-                for peak_sample, amplitude_us in zip(
-                    info["SCR_Peaks"], info["SCR_Amplitude"], strict=True
-                )
-                if np.isfinite(amplitude_us) and amplitude_us > 0
-            ),
-            start=1,
-        )
-    ]
     return detections, importlib.metadata.version("neurokit2"), elapsed_ms
 
 
@@ -111,6 +104,7 @@ def run_single_signal(
         _generation_id,
         ground_truth,
     ) = load_signal(database_path, signal_id)
+    peak_counts: dict[str, int] = {}
     detections, version, elapsed_ms = run_neurokit2(
         observed_eda,
         sampling_rate_hz,
@@ -119,6 +113,7 @@ def run_single_signal(
         phasic_method,
         phasic_cutoff_hz,
         peaks_method,
+        peak_counts=peak_counts,
     )
     pipeline = {
         "cleaning_method": cleaning_method,
@@ -126,7 +121,9 @@ def run_single_signal(
         "phasic_cutoff_hz": phasic_cutoff_hz,
         "peaks_method": peaks_method,
         "amplitude_min_relative": amplitude_min_relative,
-        "missing_amplitude_policy": "exclude_peak",
+        "missing_amplitude_policy": "retain_peak_for_matching",
+        "native_count_field": "SCR_Peaks_N",
+        "native_count_window": "full_signal",
         "timing_scope": "signal_processing_only",
     }
     # Questi valori descrivono i default della versione usata nel benchmark;
@@ -155,6 +152,8 @@ def run_single_signal(
         elapsed_ms=elapsed_ms,
         pipeline=pipeline,
         events_filename="neurokit2_events.csv",
+        native_scr_count=peak_counts["native_scr_count"],
+        peak_counts=peak_counts,
     )
 
     print(
@@ -162,7 +161,7 @@ def run_single_signal(
         f"GT={len(ground_truth)}, NeuroKit2={len(detections)}"
     )
     print(f"Risultati salvati in: {output_directory}")
-    return PipelineResult(result_path, detections, version, elapsed_ms)
+    return PipelineResult(result_path, detections, version, elapsed_ms, peak_counts["native_scr_count"])
 
 
 def main() -> None:

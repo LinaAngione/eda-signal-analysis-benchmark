@@ -27,7 +27,6 @@ from statsmodels.graphics.agreement import mean_diff_plot  # noqa: E402
 
 from eda_benchmark.data_management.function_db.function_db import (  # noqa: E402
     DEFAULT_DATABASE_PATH,
-    PROJECT_ROOT,
     load_event_counts,
     load_matched_event_pairs,
     DatabaseRow,
@@ -39,7 +38,6 @@ from eda_benchmark.data_management.benchmark.insert_matching_configuration impor
 
 from eda_benchmark.utils.paths import dataset_output_directory  # noqa: E402
 
-DEFAULT_OUTPUT_DIRECTORY = dataset_output_directory(DEFAULT_DATABASE_PATH, "results", "figures") / "bland_altman"
 
 
 def create_bland_altman_plots(
@@ -93,7 +91,10 @@ def create_bland_altman_plots(
                 f"La configurazione {configuration_id}{scenario_label} ha meno di due segnali."
             )
 
-        tool_counts = [row["detected_event_count"] for row in group]
+        tool_counts = [row["native_scr_count"] for row in group]
+        if any(count is None for count in tool_counts):
+            raise ValueError(f"Conteggio nativo mancante per la configurazione {configuration_id}. "
+                             "Acquisire i conteggi prima di generare il Bland–Altman.")
         gt_counts = [row["ground_truth_event_count"] for row in group]
         tool_counts = np.asarray(tool_counts, dtype=float)
         gt_counts = np.asarray(gt_counts, dtype=float)
@@ -174,8 +175,8 @@ def create_bland_altman_plots(
                 + (f"Scenario {scenario_id} — " if by_scenario else "")
                 + f"{len(group)} segnali"
             )
-            axis.set_xlabel("Media dei conteggi SCR (tool e GT)")
-            axis.set_ylabel("Differenza counts SCR (tool - GT)")
+            axis.set_xlabel("Media dei conteggi SCR (nativo e GT)")
+            axis.set_ylabel("Conteggio nativo − GT (SCR)")
             if by_scenario:
                 figure.text(0.5, 0.015,
                             "Un punto per segnale. Bias e limiti calcolati solo su questo scenario; DS con divisore N.",
@@ -183,7 +184,7 @@ def create_bland_altman_plots(
             figure.tight_layout(rect=(0, 0.04 if by_scenario else 0, 1, 1))
             suffix = f"_scenario_{scenario_id}" if by_scenario else ""
             output_path = output_directory / (
-                f"bland_altman_conteggio_scr_valutazione_"
+                f"bland_altman_conteggio_scr_nativo_valutazione_"
                 f"{group[0]['evaluation_configuration_id']}_tool_{configuration_id}{suffix}.png"
             )
             figure.savefig(output_path, dpi=180)
@@ -199,6 +200,7 @@ def _create_matched_bland_altman_plots(
     output_directory: Path,
     evaluation_name: str,
     measure: str,
+    *, skip_insufficient: bool = False,
 ) -> list[Path]:
     """Un punto per match, separando configurazione tool e scenario.
 
@@ -207,6 +209,8 @@ def _create_matched_bland_altman_plots(
     """
 
     rows = load_matched_event_pairs(database_path.resolve(), evaluation_name)
+    if not rows and skip_insufficient:
+        return []
     if not rows:
         raise ValueError(f"Nessuna coppia SCR abbinata trovata per: {evaluation_name}")
 
@@ -240,6 +244,9 @@ def _create_matched_bland_altman_plots(
                      and np.isfinite(r["amplitude_tool_us"])]
             gt = np.asarray([r["amplitude_gt_us"] for r in valid])
             tool = np.asarray([r["amplitude_tool_us"] for r in valid])
+        if len(valid) < 2 and skip_insufficient:
+            print(f"Grafico {measure} omesso per tool {configuration_id}, scenario {scenario_id}: {len(valid)} coppie.")
+            continue
         if len(valid) < 2:
             raise ValueError(
                 f"La configurazione {configuration_id}, scenario {scenario_id}, "
@@ -337,10 +344,11 @@ def create_amplitude_bland_altman_plots(
     database_path: Path,
     output_directory: Path,
     evaluation_name: str = DEFAULT_EVALUATION_NAME,
+    *, skip_insufficient: bool = False,
 ) -> list[Path]:
     """Confronta le ampiezze native di ogni match, per tool e scenario."""
     return _create_matched_bland_altman_plots(
-        database_path, output_directory, evaluation_name, "amplitudes",
+        database_path, output_directory, evaluation_name, "amplitudes", skip_insufficient=skip_insufficient,
     )
 
 

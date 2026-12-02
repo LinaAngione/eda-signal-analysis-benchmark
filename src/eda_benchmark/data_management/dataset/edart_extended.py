@@ -9,24 +9,10 @@ from scipy.signal import dimpulse, lfilter
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[4]
-EDA_WORKSPACE_ROOT = PROJECT_ROOT.parent
-EDART_SEARCH_PATHS = (
-    PROJECT_ROOT / "external",
-    EDA_WORKSPACE_ROOT / "tool" / "EDArt_python",
-)
-EDART_PACKAGE_ROOT = next(
-    (
-        candidate
-        for candidate in EDART_SEARCH_PATHS
-        if (candidate / "EDArt_python" / "EDArt.py").is_file()
-    ),
-    None,
-)
-if EDART_PACKAGE_ROOT is None:
-    raise ImportError("EDArt_python non trovato nel progetto.")
+EDART_PACKAGE_ROOT = PROJECT_ROOT / "external"
+if not (EDART_PACKAGE_ROOT / "EDArt_python" / "EDArt.py").is_file():
+    raise ImportError("EDArt_python non trovato in external/EDArt_python/EDArt.py.")
 sys.path.insert(0, str(EDART_PACKAGE_ROOT))
-
-from EDArt_python.EDArt import EDArt
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,7 +21,6 @@ class SCREventGroundTruth:
 
     event_number: int
     driver_sample: int
-    onset_sample_gt: int
     peak_sample_gt: int
     amplitude_gt_us: float
 
@@ -114,7 +99,6 @@ class EDArtExtended:
             events.append(SCREventGroundTruth(
                 event_number=len(events) + 1,
                 driver_sample=driver_sample,
-                onset_sample_gt=driver_sample,
                 peak_sample_gt=peak_sample,
                 amplitude_gt_us=amplitude,
             ))

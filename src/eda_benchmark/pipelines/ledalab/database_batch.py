@@ -19,7 +19,6 @@ from eda_benchmark.data_management.function_db.function_db import (
     utc_now,
 )
 from eda_benchmark.pipelines.common_tool.common_tool import load_signal, save_results, write_csv
-from eda_benchmark.data_management.schema_translation import STATUS_VALUES
 from eda_benchmark.pipelines.ledalab.run_single_signal import (
     read_detections,
     run_ledalab_batch,
@@ -41,7 +40,7 @@ class PreparedExecution:
     started_at: str
 
 
-def _read_batch_summary(summary_path: Path) -> dict[int, tuple[str, str, float, str]]:
+def _read_batch_summary(summary_path: Path) -> dict[int, tuple[str, str, float, str, int | None]]:
     with summary_path.open("r", encoding="utf-8-sig", newline="") as handle:
         result = {}
         for row in csv.DictReader(handle):
@@ -49,10 +48,11 @@ def _read_batch_summary(summary_path: Path) -> dict[int, tuple[str, str, float, 
             if signal_id in result:
                 raise ValueError(f"Segnale {signal_id} duplicato nel riepilogo MATLAB.")
             result[signal_id] = (
-                STATUS_VALUES.get(row["status"], row["status"]),
+                row["status"],
                 row["ledalab_version"],
                 float(row["processing_ms"] or "nan"),
                 row["error_message"],
+                int(row["native_scr_count"]) if (row.get("native_scr_count") or "").isdigit() else None,
             )
     return result
 
@@ -153,7 +153,7 @@ def run_database_batch(
         try:
             if item.signal_id not in outcomes:
                 raise RuntimeError("Risultato assente dal riepilogo MATLAB.")
-            status, version, elapsed_ms, error_message = outcomes[item.signal_id]
+            status, version, elapsed_ms, error_message, native_scr_count = outcomes[item.signal_id]
             if status != "COMPLETED":
                 raise RuntimeError(error_message or "Analisi Ledalab fallita senza dettagli.")
             if version != configuration.tool_version:
@@ -162,9 +162,13 @@ def run_database_batch(
                 )
             if not math.isfinite(elapsed_ms) or elapsed_ms < 0:
                 raise RuntimeError("Tempo di elaborazione Ledalab non valido.")
+            if native_scr_count is None:
+                raise ValueError("Conteggio nativo Ledalab assente nel riepilogo.")
             detections = read_detections(item.raw_events_path)
             pipeline = {
                 "algorithm": algorithm,
+                "native_count_field": f"{algorithm}.nSCR",
+                "native_count_window": "full_signal",
                 "amplitude_min_us": amplitude_min_us,
                 "timing_scope": "signal_processing_only",
                 "batch_log": str(log_path.resolve()),
@@ -188,15 +192,16 @@ def run_database_batch(
                 tool_version=version,
                 elapsed_ms=elapsed_ms,
                 pipeline=pipeline,
+                native_scr_count=native_scr_count,
             )
             if item.refresh_timing:
                 refresh_completed_timing(
                     database_path, item.execution_id, item.started_at,
-                    elapsed_ms, result_path, detections,
+                    elapsed_ms, result_path, detections, native_scr_count,
                 )
             else:
                 complete_execution(
-                    database_path, item.execution_id, elapsed_ms, result_path, detections,
+                    database_path, item.execution_id, elapsed_ms, result_path, detections, native_scr_count,
                 )
         except Exception as error:
             if not item.refresh_timing:

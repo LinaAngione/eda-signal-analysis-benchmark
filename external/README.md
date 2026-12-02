@@ -25,15 +25,4 @@ Ledalab files. If your installation uses a different directory, pass the
 directory containing `Ledalab.m` with `--ledalab-directory` to the Ledalab
 pipeline or benchmark command.
 
-## SparsEDA
-
-Clone the authors' repository:
-
-```powershell
-git clone https://github.com/fhernandogallego/sparsEDA.git external/sparsEDA
-```
-
-The main MATLAB implementation should then be available as
-`external/sparsEDA/sparsEDA.m`.
-
 Do not commit downloaded tool sources or generated files from this directory.

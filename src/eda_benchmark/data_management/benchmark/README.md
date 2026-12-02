@@ -5,10 +5,8 @@ le configurazioni dei tool e della valutazione e verificano i risultati.
 La preparazione degli scenari EDArt, dei segnali sintetici e della ground
 truth si trova nella cartella `../dataset/`.
 
-Questa cartella contiene l'estensione **non distruttiva** del database dei 100
-segnali sintetici. Lo schema di base non viene eliminato o ricreato: vengono
-aggiunte le tabelle necessarie a eseguire e confrontare, per ora, Ledalab e
-NeuroKit2.
+Questa cartella contiene il database definitivo dei 230
+segnali sintetici.
 
 ## Ambito attuale
 
@@ -17,16 +15,12 @@ Il confronto usa soltanto:
 - campione del picco SCR, indicizzato da zero;
 - ampiezza della singola SCR, normalizzata in microSiemens (`uS`).
 
-L'onset ground truth rimane nel dataset sintetico per un eventuale uso futuro,
-ma non compare in `detected_scr_event`, nel matching o nelle metriche attuali.
-
 ## Struttura
 
 - `eda_tool`: anagrafica stabile di Ledalab e NeuroKit2;
 - `tool_configuration`: versione, algoritmo, frequenza, nomi degli output,
   parametri e ambiente;
-- `tool_execution`: applicazione di una configurazione a un segnale e tempo di
-  esecuzione;
+- `tool_execution`: esecuzione, tempo misurato e `native_scr_count` sull'intero segnale;
 - `detected_scr_event`: picco e ampiezza restituiti dal tool;
 - `evaluation_configuration`: tolleranza sul picco e strategia di matching;
 - `execution_evaluation`: valutazione di una singola esecuzione;
@@ -49,16 +43,6 @@ occorre registrare esplicitamente:
 3. la definizione di ampiezza adottata da ciascun tool, documentata nella
    metodologia della tesi.
 
-In particolare, non bisogna assumere che `SCR_Amplitude` di NeuroKit2 e
-`amp_ttp` di Ledalab coincidano automaticamente con l'ampiezza teorica di
-EDArt: la relazione va documentata e verificata sperimentalmente.
-
-NeuroKit2 puo' mantenere in `SCR_Peaks` un picco precedente al primo onset,
-assegnandogli `NaN` in `SCR_Amplitude`. La configurazione corrente registra
-esplicitamente `missing_amplitude_policy = exclude_peak`: quel solo candidato
-incompleto viene escluso, senza sostituire o stimare artificialmente
-l'ampiezza.
-
 ## Comandi
 
 Dal root del progetto:
@@ -75,7 +59,3 @@ python src/eda_benchmark/data_management/benchmark/validate_tool_database.py
 I comandi accettano `--database` per indicare un file SQLite diverso.
 L'esportatore accetta inoltre `--output` per scegliere il percorso dell'Excel
 con le due viste; `--overwrite` consente di sostituire un file gia' presente.
-Il percorso di output non puo' identificare il file SQLite del database.
-L'inizializzazione, l'inserimento delle configurazioni e la valutazione sono
-idempotenti e conservano le quattro tabelle e tutte le righe del dataset
-sintetico.

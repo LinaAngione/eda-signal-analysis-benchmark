@@ -16,9 +16,8 @@ SRC_DIRECTORY = Path(__file__).resolve().parents[3]
 if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
 
+from eda_benchmark.data_management.function_db.function_db import DEFAULT_DATABASE_PATH, PROJECT_ROOT
 from eda_benchmark.pipelines.common_tool.common_tool import (  # noqa: E402
-    DEFAULT_DATABASE_PATH,
-    PROJECT_ROOT,
     PipelineResult,
     load_signal,
     save_results,
@@ -30,7 +29,6 @@ from eda_benchmark.utils.paths import dataset_output_directory  # noqa: E402
 DEFAULT_LEDALAB_DIRECTORY = (
     PROJECT_ROOT / "external" / "ledalab-349" / "ledalab-349"
 )
-DEFAULT_OUTPUT_ROOT = dataset_output_directory(DEFAULT_DATABASE_PATH, "outputs", "tool_outputs") / "ledalab" / "single_signal"
 MATLAB_HELPER_PATHS = {
     "TTP": Path(__file__).with_name("run_ledalab_ttp.m"),
     "CDA": Path(__file__).with_name("run_ledalab_cda.m"),
@@ -291,7 +289,12 @@ def run_single_signal(
         encoding="utf-8",
     )
     detections = read_detections(events_path)
+    native_match = re.search(r"^LEDALAB_NATIVE_SCR_COUNT=(\d+)\s*$", execution_log, re.MULTILINE)
+    if native_match is None:
+        raise ValueError("Conteggio nativo Ledalab assente dall'esportazione.")
+    native_scr_count = int(native_match.group(1))
     result_path = save_results(
+        native_scr_count=native_scr_count,
         output_directory=output_directory,
         signal_id=signal_id,
         scenario_code=scenario_code,
@@ -304,6 +307,8 @@ def run_single_signal(
         elapsed_ms=elapsed_ms,
         pipeline={
             "algorithm": algorithm,
+            "native_count_field": f"{algorithm}.nSCR",
+            "native_count_window": "full_signal",
             "amplitude_min_us": amplitude_min_us,
             "timing_scope": "signal_processing_only",
         }
@@ -324,7 +329,7 @@ def run_single_signal(
         f"GT={len(ground_truth)}, Ledalab {algorithm}={len(detections)}"
     )
     print(f"Risultati salvati in: {output_directory}")
-    return PipelineResult(result_path, detections, version, elapsed_ms)
+    return PipelineResult(result_path, detections, version, elapsed_ms, native_scr_count)
 
 
 def main() -> None:

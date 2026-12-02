@@ -8,10 +8,8 @@ from typing import NamedTuple
 import numpy as np
 
 from eda_benchmark.data_management.function_db.function_db import (
-    DEFAULT_DATABASE_PATH,
     Detection,
     GroundTruthEvent,
-    PROJECT_ROOT,
     load_signal_metadata,
 )
 
@@ -22,6 +20,7 @@ class PipelineResult(NamedTuple):
     detections: list[Detection]
     tool_version: str
     elapsed_ms: float
+    native_scr_count: int | None = None
 
 
 def load_signal(
@@ -107,6 +106,8 @@ def save_results(
     elapsed_ms: float,
     pipeline: dict[str, object],
     events_filename: str | None = None,
+    peak_counts: dict[str, int] | None = None,
+    native_scr_count: int | None = None,
 ) -> Path:
     """Salva gli output comuni di una pipeline in CSV e JSON."""
 
@@ -175,9 +176,13 @@ def save_results(
             for number, peak, time_s, amplitude in detections
         ],
     }
+    if native_scr_count is not None:
+        result["native_scr_count"] = native_scr_count
+    if peak_counts is not None:
+        result["peak_counts"] = dict(peak_counts)
     result_path = output_directory / "result.json"
     result_path.write_text(
-        json.dumps(result, ensure_ascii=False, indent=2),
+        json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False),
         encoding="utf-8",
     )
     return result_path

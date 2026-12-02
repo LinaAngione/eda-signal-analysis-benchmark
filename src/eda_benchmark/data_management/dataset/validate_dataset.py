@@ -60,7 +60,7 @@ def validate_dataset(database_path: Path) -> dict[str, int]:
          artifact_count, signal_id, samples, relative_file,
          relative_image) = generation
         config = config_by_id[config_id]
-        (_, code, _, fs, target_snr, lambda_art) = config
+        (_, code, _, _, target_snr, lambda_art) = config
         indices[config_id].append(index)
 
         _require(samples == 3840, f"Generazione {generation_id}: campioni {samples}.")

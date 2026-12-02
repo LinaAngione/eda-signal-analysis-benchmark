@@ -31,10 +31,7 @@ CREATE TABLE IF NOT EXISTS eda_tool (
     tool_code TEXT NOT NULL UNIQUE
         CHECK (length(trim(tool_code)) > 0),
     name TEXT NOT NULL UNIQUE
-        CHECK (length(trim(name)) > 0),
-    language TEXT NOT NULL
-        CHECK (length(trim(language)) > 0),
-    description TEXT
+        CHECK (length(trim(name)) > 0)
 );
 
 CREATE TABLE IF NOT EXISTS tool_configuration (
@@ -56,7 +53,6 @@ CREATE TABLE IF NOT EXISTS tool_configuration (
         CHECK (json_valid(parameters_json) AND json_type(parameters_json) = 'object'),
     environment_json TEXT NOT NULL DEFAULT '{}'
         CHECK (json_valid(environment_json) AND json_type(environment_json) = 'object'),
-    registered_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     notes TEXT,
     FOREIGN KEY (tool_id)
         REFERENCES eda_tool (tool_id)
@@ -79,6 +75,8 @@ CREATE TABLE IF NOT EXISTS tool_execution (
     output_path TEXT
         CHECK (output_path IS NULL OR length(trim(output_path)) > 0),
     error_message TEXT,
+    native_scr_count INTEGER CHECK (native_scr_count IS NULL OR
+        (typeof(native_scr_count) = 'integer' AND native_scr_count >= 0)),
     FOREIGN KEY (signal_id)
         REFERENCES eda_signal (signal_id)
         ON UPDATE CASCADE ON DELETE CASCADE,
@@ -102,12 +100,7 @@ CREATE TABLE IF NOT EXISTS detected_scr_event (
     execution_id INTEGER NOT NULL,
     event_number INTEGER NOT NULL CHECK (event_number > 0),
     peak_sample INTEGER NOT NULL CHECK (peak_sample >= 0),
-    amplitude_us REAL NOT NULL CHECK (amplitude_us > 0),
-    original_data_json TEXT NOT NULL DEFAULT '{}'
-        CHECK (
-            json_valid(original_data_json)
-            AND json_type(original_data_json) = 'object'
-        ),
+    amplitude_us REAL CHECK (amplitude_us IS NULL OR (typeof(amplitude_us) IN ('integer', 'real') AND amplitude_us > 0)),
     FOREIGN KEY (execution_id)
         REFERENCES tool_execution (execution_id)
         ON UPDATE CASCADE ON DELETE CASCADE,
@@ -121,7 +114,6 @@ CREATE TABLE IF NOT EXISTS evaluation_configuration (
     peak_tolerance_s REAL NOT NULL CHECK (peak_tolerance_s >= 0),
     matching_strategy TEXT NOT NULL
         CHECK (length(trim(matching_strategy)) > 0),
-    registered_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     notes TEXT
 );
 
@@ -129,7 +121,6 @@ CREATE TABLE IF NOT EXISTS execution_evaluation (
     evaluation_id INTEGER PRIMARY KEY,
     execution_id INTEGER NOT NULL,
     evaluation_configuration_id INTEGER NOT NULL,
-    evaluated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (execution_id)
         REFERENCES tool_execution (execution_id)
         ON UPDATE CASCADE ON DELETE CASCADE,
@@ -356,6 +347,7 @@ WITH counts AS (
         e.tool_configuration_id,
         v.evaluation_configuration_id,
         e.signal_id,
+        e.native_scr_count,
         (
             SELECT COUNT(*)
             FROM ground_truth_scr_event AS gt
@@ -378,6 +370,7 @@ WITH counts AS (
 errors AS (
     SELECT
         evaluation_id,
+        COUNT(amplitude_error_us) AS matched_amplitude_count,
         AVG(ABS(peak_error_s)) AS peak_mae_s,
         SQRT(AVG(peak_error_s * peak_error_s)) AS peak_rmse_s,
         AVG(peak_error_s) AS peak_bias_s,
@@ -411,7 +404,9 @@ SELECT
     er.peak_bias_s,
     er.amplitude_mae_us,
     er.amplitude_rmse_us,
-    er.amplitude_bias_us
+    er.amplitude_bias_us,
+    c.native_scr_count,
+    COALESCE(er.matched_amplitude_count, 0) AS matched_amplitude_count
 FROM counts AS c
 LEFT JOIN errors AS er ON er.evaluation_id = c.evaluation_id;
 """
@@ -421,14 +416,10 @@ DEFAULT_TOOLS = (
     (
         "LEDALAB",
         "Ledalab",
-        "MATLAB",
-        "Analisi EDA con output evento-per-evento tramite approccio TTP.",
     ),
     (
         "NEUROKIT2",
         "NeuroKit2",
-        "Python",
-        "Pipeline EDA con picchi SCR e ampiezze evento-per-evento.",
     ),
 )
 
@@ -456,11 +447,17 @@ def initialize_tool_database(database_path: Path) -> None:
 
     with open_database(database_path) as connection:
         _require_base_schema(connection)
+        event_columns = connection.execute("PRAGMA table_info(detected_scr_event)").fetchall()
+        if any(row[1] == "amplitude_us" and row[3] for row in event_columns):
+            raise ValueError("Schema storico non supportato: l'ampiezza rilevata deve ammettere NULL.")
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(tool_execution)")}
+        if columns and "native_scr_count" not in columns:
+            raise ValueError("Schema storico non supportato: native_scr_count mancante.")
         connection.executescript("BEGIN IMMEDIATE;\n" + TOOL_SCHEMA_SQL)
         connection.executemany(
             """
-            INSERT INTO eda_tool (tool_code, name, language, description)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO eda_tool (tool_code, name)
+            VALUES (?, ?)
             ON CONFLICT(tool_code) DO NOTHING
             """,
             DEFAULT_TOOLS,

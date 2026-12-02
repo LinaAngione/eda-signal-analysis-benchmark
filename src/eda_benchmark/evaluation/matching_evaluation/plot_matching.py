@@ -14,26 +14,23 @@ if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
 
 from eda_benchmark.data_management.function_db.function_db import (  # noqa: E402
+    DEFAULT_DATABASE_PATH,
     SavedMatching,
     load_saved_matchings,
     load_report_evaluation,
 )
 from eda_benchmark.pipelines.common_tool.common_tool import (  # noqa: E402
-    DEFAULT_DATABASE_PATH,
-    PROJECT_ROOT,
     load_signal,
 )
 
 
-DEFAULT_PLOTS_DIRECTORY = (
-    PROJECT_ROOT / "outputs" / "matching" / "prototype" / "plots"
-)
+from eda_benchmark.utils.paths import dataset_output_directory
+
 
 
 def matching_plots_directory(database_path: Path) -> Path:
-    """Separa i dataset e riusa la sottocartella plots del prototipo esistente."""
-    directory = PROJECT_ROOT / "outputs" / "matching" / database_path.resolve().parent.name
-    return directory / "plots" if (directory / "plots").is_dir() else directory
+    """Cartella degli abbinamenti per il database selezionato."""
+    return dataset_output_directory(database_path, "outputs", "matching")
 
 
 def _add_matching_markers(

@@ -35,14 +35,14 @@ class DatabaseMetricsTest(unittest.TestCase):
             ) VALUES (1, 'TEST', 'Scenario di test', 1, 10, 120, 32);
             INSERT INTO generation (
                 generation_id, edart_configuration_id, generation_index, seed,
-                generated_at, actual_scr_count,
+                generated_at,
                 actual_artifact_count, status
-            ) VALUES (1, 1, 1, 1234, '2026-10-11T12:00:00', 0, 0, 'COMPLETED');
+            ) VALUES (1, 1, 1, 1234, '2026-10-11T12:00:00', 0, 'COMPLETED');
             INSERT INTO eda_signal (
-                signal_id, generation_id, sample_count, data_format, file_path
-            ) VALUES (1, 1, 3840, 'NPZ', 'signals/test.npz');
-            INSERT INTO eda_tool (tool_id, tool_code, name, language)
-            VALUES (1, 'NEUROKIT2', 'NeuroKit2', 'Python');
+                signal_id, generation_id, sample_count, file_path
+            ) VALUES (1, 1, 3840, 'signals/test.npz');
+            INSERT INTO eda_tool (tool_id, tool_code, name)
+            VALUES (1, 'NEUROKIT2', 'NeuroKit2');
             INSERT INTO tool_configuration (
                 tool_configuration_id, tool_id, configuration_name, tool_version,
                 algorithm, sampling_rate_hz, peak_field, amplitude_field
@@ -63,9 +63,9 @@ class DatabaseMetricsTest(unittest.TestCase):
         self.connection.executemany(
             """INSERT INTO ground_truth_scr_event (
                 ground_truth_event_id, signal_id, event_number, driver_sample,
-                onset_sample_gt, peak_sample_gt, amplitude_gt_us
-            ) VALUES (?, 1, ?, ?, ?, ?, ?)""",
-            [(number, number, peak - 1, peak - 1, peak, amplitude)
+                peak_sample_gt, amplitude_gt_us
+            ) VALUES (?, 1, ?, ?, ?, ?)""",
+            [(number, number, peak - 1, peak, amplitude)
              for number, (peak, amplitude) in enumerate(ground_truth, start=1)],
         )
         self.connection.executemany(
@@ -79,10 +79,6 @@ class DatabaseMetricsTest(unittest.TestCase):
             """INSERT INTO event_match (
                 evaluation_id, ground_truth_event_id, detected_event_id
             ) VALUES (1, ?, ?)""", pairs,
-        )
-        self.connection.execute(
-            "UPDATE generation SET actual_scr_count = ? WHERE generation_id = 1",
-            (len(ground_truth),),
         )
         self.assertEqual(self.connection.execute("PRAGMA foreign_key_check").fetchall(), [])
 
@@ -150,6 +146,19 @@ class DatabaseMetricsTest(unittest.TestCase):
         metrics = self.metrics()
         for name in ("precision", "recall", "f1_score", *ERROR_FIELDS):
             self.assertIsNone(metrics[name])
+
+    def test_position_match_with_missing_amplitude(self) -> None:
+        self.insert_events([(100, 0.5), (200, 0.8)], [(103, None), (201, 1.0)], [(1, 1), (2, 2)])
+        metrics = self.metrics()
+        self.assertEqual(metrics["true_positives"], 2)
+        self.assertEqual(metrics["f1_score"], 1)
+        self.assertEqual(metrics["matched_amplitude_count"], 1)
+        self.assertAlmostEqual(metrics["peak_mae_s"], 2 / 32)
+        self.assertAlmostEqual(metrics["amplitude_mae_us"], 0.2)
+        self.connection.execute("UPDATE detected_scr_event SET amplitude_us = NULL")
+        self.assertEqual(self.metrics()["matched_amplitude_count"], 0)
+        self.assertIsNone(self.metrics()["amplitude_mae_us"])
+        self.assertEqual(self.metrics()["true_positives"], 2)
 
     def test_perfect_match_has_unit_scores_and_zero_errors(self) -> None:
         self.insert_events([(100, 0.5)], [(100, 0.5)], [(1, 1)])

@@ -25,18 +25,69 @@ import numpy as np  # noqa: E402
 matplotlib.use("Agg")
 from matplotlib import pyplot as plt  # noqa: E402
 from matplotlib.ticker import FuncFormatter, MaxNLocator  # noqa: E402
+from matplotlib.lines import Line2D  # noqa: E402
+from matplotlib.patches import Patch  # noqa: E402
 
 from eda_benchmark.data_management.function_db.function_db import (  # noqa: E402
     DEFAULT_DATABASE_PATH,
-    PROJECT_ROOT,
     load_dataset_characteristics,
 )
 
 from eda_benchmark.utils.paths import dataset_output_directory  # noqa: E402
 
-DEFAULT_OUTPUT_DIRECTORY = dataset_output_directory(DEFAULT_DATABASE_PATH, "results", "figures") / "distribuzioni_ground_truth"
 COUNT_COLOR = "#137F81"
 AMPLITUDE_COLOR = "#3B66A1"
+
+
+def create_thesis_panels(groups, counts, amplitudes, count_edges, amplitude_edges, output):
+    """Pannelli singoli della tesi; osservazioni oltre i baffi sempre visibili."""
+    color, line = "#a8cbdc", "#264b60"
+    for feature, column, population, edges, title, ylabel, histogram_name, box_name in (
+        ("counts", 1, counts, count_edges, "Ground-truth SCR count per signal", "Ground-truth SCRs per signal", "histogram_counts", "boxplot_counts"),
+        ("amplitudes", 2, amplitudes, amplitude_edges, "Ground-truth SCR amplitude", "SCR amplitude (µS)", "histogram_amplitudes", "boxplot_amplitudes"),
+    ):
+        fig, ax = plt.subplots(figsize=(8.5, 4.8))
+        try:
+            values = [group[column] for group in groups]
+            ax.boxplot(values, widths=.55, showfliers=True, showmeans=True, patch_artist=True,
+                       boxprops=dict(facecolor=color, edgecolor=line, linewidth=1.2),
+                       medianprops=dict(color=line, linewidth=1.8),
+                       whiskerprops=dict(color=line, linewidth=1.1), capprops=dict(color=line, linewidth=1.1),
+                       meanprops=dict(marker="D", markerfacecolor="white", markeredgecolor=line, markersize=5),
+                       flierprops=dict(marker="o", markerfacecolor="#5f8fa8", markeredgecolor=line, markersize=3.1, alpha=.67))
+            labels = [f"S{g[0]['edart_configuration_id']:02d}\nn = {len(g[column]):,}" for g in groups]
+            ax.set_xticks(range(1, len(groups)+1), labels, fontsize=8)
+            ax.set_xlabel("Scenario", fontsize=10, labelpad=9)
+            ax.set_title(title + " by scenario", fontsize=12.5, pad=15, fontweight="bold")
+            ax.set_ylabel(ylabel)
+            maximum = float(max(population)) if len(population) else 0
+            ax.set_ylim(-.6 if feature == "counts" else 0, max(30 if feature == "counts" else 2, maximum*1.06))
+            ax.set_axisbelow(True)
+            ax.grid(axis="y", color="#dde3e7", linewidth=.7, linestyle="--")
+            ax.spines[["top", "right"]].set_visible(False)
+            fig.legend(handles=[Patch(facecolor=color, edgecolor=line, label="Box: 25th–75th percentiles"),
+                       Line2D([], [], color=line, lw=1.8, label="Median"),
+                       Line2D([], [], marker="D", color="none", markerfacecolor="white", markeredgecolor=line, label="Mean"),
+                       Line2D([], [], marker="o", color="none", markerfacecolor="#5f8fa8", markeredgecolor=line, markersize=3.1, label="Observations beyond whiskers")],
+                       loc="lower center", bbox_to_anchor=(.52, .04), ncol=2, fontsize=8, frameon=False)
+            fig.text(.12, .015, "Whiskers: most extreme observations within 1.5 IQR of the quartiles.", fontsize=7.8)
+            fig.subplots_adjust(left=.10, right=.985, top=.87, bottom=.27)
+            save_figure(fig, output, box_name)
+        finally:
+            plt.close(fig)
+        fig, ax = plt.subplots(figsize=(8.5, 4.8))
+        try:
+            histogram(ax, population, edges, COUNT_COLOR if feature == "counts" else AMPLITUDE_COLOR)
+            ax.set_title(title + " distribution", fontsize=13, pad=15)
+            ax.set_xlabel(ylabel)
+            ax.set_ylabel("Signals" if feature == "counts" else "SCR events")
+            ax.text(.97, .95, f"n = {len(population):,}", transform=ax.transAxes, ha="right", va="top")
+            style_axis(ax, integer_x=feature == "counts")
+            ax.set_xlim(-.5 if feature == "counts" else 0, edges[-1])
+            fig.tight_layout()
+            save_figure(fig, output, histogram_name)
+        finally:
+            plt.close(fig)
 
 
 def summarize(values: np.ndarray) -> dict:
@@ -83,7 +134,7 @@ def prepare_data(signal_rows: list, event_rows: list) -> tuple[list[dict], list[
         signal_events = grouped[signal["signal_id"]]
         if [e["event_number"] for e in signal_events] != list(range(1, len(signal_events) + 1)):
             raise ValueError("Numerazione degli eventi non consecutiva.")
-        if signal["ground_truth_peak_count"] != len(signal_events) or signal["actual_scr_count"] != len(signal_events):
+        if signal["ground_truth_peak_count"] != len(signal_events):
             raise ValueError(f"Conteggio SCR incoerente: segnale {signal['signal_id']}.")
         amplitudes = np.array([e["amplitude_gt_us"] for e in signal_events])
         signal["picchi_al_minuto"] = len(signal_events) * 60 / duration
@@ -262,6 +313,7 @@ def create_distributions(database_path: Path, output_directory: Path) -> dict:
     fig.subplots_adjust(left=0.075, right=0.98, top=0.945 if len(groups) >= 5 else 0.84,
                         bottom=0.065 if len(groups) >= 5 else 0.18, hspace=0.6, wspace=0.26)
     save_figure(fig, output, "03_istogrammi_per_scenario")
+    create_thesis_panels(groups, counts, amplitudes, count_edges, amplitude_edges, output)
     report = {
         "database": str(database_path), "signals": len(signals), "events_scr_gt": len(events),
         "scenarios": len(groups), "counts": summarize(counts), "amplitudes_us": summarize(amplitudes),
@@ -290,8 +342,8 @@ Ogni figura è disponibile in PNG a 220 dpi e SVG vettoriale.
 
 - Picchi: numero di righe in `ground_truth_scr_event` per segnale completato, anche zero.
   Sono picchi teorici delle singole SCR: le sovrapposizioni possono produrre meno
-  massimi osservabili nella curva fasica. Il conteggio è verificato contro
-  `generazione.actual_scr_count`.
+  massimi osservabili nella curva fasica. Il conteggio viene ricavato dagli
+  eventi ground truth, senza un secondo conteggio salvato nella generazione.
 - Ampiezza: `amplitude_gt_us`, in µS, teorica della singola SCR isolata.
   Non coincide necessariamente con l'altezza della curva osservata o della
   componente fasica sommata in corrispondenza del picco.

@@ -1,319 +1,170 @@
-# English database schema
+# Schema del database EDA
 
-Updated: 26 October 2026.
+Il database predefinito è `data/generated/230_segnali_seed_casuali/eda_dataset_230.sqlite3`:
+230 segnali, 2.593 eventi ground truth, 690 esecuzioni e valutazioni.
+Lo schema è definito in `data_management/dataset/init_database.py` e
+`data_management/benchmark/init_tool_database.py`. Gli schemi storici e le
+procedure di migrazione sono conservati in `old/`; il codice attivo non li converte.
 
-The application now uses English table, column, view, index and trigger names. Scientific values, IDs, seeds, configuration JSON, scenario codes, descriptions and external file paths are preserved. Controlled status codes are translated to `IN_PROGRESS`, `COMPLETED` and `FAILED`; `NPZ_COMPRESSO` becomes `NPZ_COMPRESSED`. Existing NPZ, PNG, JSON, CSV and Excel files are not rewritten.
+## Convenzioni
 
-## Databases to use
+- SQLite conserva metadati, eventi, configurazioni, esecuzioni e matching. I vettori sono in NPZ compressi, i grafici in PNG.
+- Campioni indicizzati da zero; tempi in secondi, tempi di elaborazione in millisecondi, ampiezze in µS.
+- Gli errori con segno sono sempre tool meno ground truth.
+- `native_scr_count` è il conteggio nativo sull'intero segnale; `detected_event_count` conta i rilevamenti ammessi al matching.
+- Precision, recall e F1 usano i rilevamenti e gli abbinamenti; i confronti dei conteggi usano il conteggio nativo.
+- I picchi con ampiezza mancante restano nella detection; gli errori di ampiezza usano soltanto le coppie con ampiezza disponibile.
+- I risultati non definiti sono NULL; zero e NULL restano distinti. `matched_amplitude_count` esplicita il numero di coppie utilizzabili per l'ampiezza.
+- Chiavi esterne abilitate in ogni connessione; vincoli e trigger impediscono abbinamenti incoerenti o fuori tolleranza.
+- `parameters_json` ed `environment_json` conservano configurazione e provenienza dell'esperimento.
 
-Use `data/generated/<dataset>/eda_dataset_en.sqlite3`. The default is `prototype/eda_dataset_en.sqlite3`. English copies are available for `prototype`, `200_segnali`, `230_segnali`, `230_segnali_seed_casuali` and `prova_0_7s`. The original `eda_dataset.sqlite3` files are preserved unchanged.
+## Tabelle
 
-The historical `single_signal/eda_dataset.sqlite3` uses an earlier, incompatible schema (including generator-version and checksum columns). It remains an unchanged archive; migration refuses it rather than discarding fields or inventing missing metadata. It was already incompatible with the current benchmark before this change.
+### `detected_scr_event`
 
-## Migration
-
-```powershell
-python src/eda_benchmark/data_management/migrate_database_to_english.py --database data/generated/my_dataset/eda_dataset.sqlite3
-```
-
-The command opens the source read-only and creates a sibling `eda_dataset_en.sqlite3`. It refuses an existing destination or an unsupported schema. Before publishing the copy it compares every table cell (with only the documented code translations), both views, referential integrity and the source SHA-256. Keeping the copy beside its source preserves relative signal and image paths. No generation, tool analysis or matching is rerun by the migration.
-
-Application commands deliberately reject the historical Italian schema with a message pointing to migration; they never migrate or modify it automatically. New databases created by the initialization scripts use English names regardless of their filename.
-
-## Table and view mapping
-
-| Historical name | English name |
-|---|---|
-| `configurazione_edart` | `edart_configuration` |
-| `generazione` | `generation` |
-| `segnale_eda` | `eda_signal` |
-| `evento_scr_gt` | `ground_truth_scr_event` |
-| `tool_eda` | `eda_tool` |
-| `configurazione_tool` | `tool_configuration` |
-| `esecuzione_tool` | `tool_execution` |
-| `evento_scr_tool` | `detected_scr_event` |
-| `configurazione_valutazione` | `evaluation_configuration` |
-| `valutazione_esecuzione` | `execution_evaluation` |
-| `abbinamento_evento` | `event_match` |
-| `vista_confronto_eventi` | `event_comparison_view` |
-| `vista_metriche_valutazione` | `evaluation_metrics_view` |
-
-## Column mapping
-
-Unlisted identifiers (for example `seed`, `driver_sample`, `peak_sample_gt`, `amplitude_gt_us`, `lambda_scr_s` and `lambda_art_s`) already use English or mathematical notation and stay unchanged.
-
-| Historical name | English name |
-|---|---|
-| `id_config_edart` | `edart_configuration_id` |
-| `codice_scenario` | `scenario_code` |
-| `descrizione` | `description` |
-| `numero_segnali_previsti` | `planned_signal_count` |
-| `snr_target_db` | `target_snr_db` |
-| `durata_s` | `duration_s` |
-| `frequenza_campionamento_hz` | `sampling_rate_hz` |
-| `id_generazione` | `generation_id` |
-| `indice_generazione` | `generation_index` |
-| `data_generazione` | `generated_at` |
-| `snr_effettivo_db` | `effective_snr_db` |
-| `numero_scr_effettivo` | `actual_scr_count` |
-| `numero_artefatti_effettivo` | `actual_artifact_count` |
-| `stato` | `status` |
-| `messaggio_errore` | `error_message` |
-| `id_segnale` | `signal_id` |
-| `numero_campioni` | `sample_count` |
-| `formato_dati` | `data_format` |
-| `percorso_file` | `file_path` |
-| `percorso_immagine` | `image_path` |
-| `id_evento_gt` | `ground_truth_event_id` |
-| `numero_evento` | `event_number` |
-| `id_tool` | `tool_id` |
-| `codice_tool` | `tool_code` |
-| `nome` | `name` |
-| `linguaggio` | `language` |
-| `id_config_tool` | `tool_configuration_id` |
-| `nome_configurazione` | `configuration_name` |
-| `versione_tool` | `tool_version` |
-| `algoritmo` | `algorithm` |
-| `campo_picco` | `peak_field` |
-| `campo_ampiezza` | `amplitude_field` |
-| `parametri_json` | `parameters_json` |
-| `ambiente_json` | `environment_json` |
-| `data_registrazione` | `registered_at` |
-| `note` | `notes` |
-| `id_esecuzione_tool` | `execution_id` |
-| `numero_ripetizione` | `repetition_number` |
-| `data_inizio` | `started_at` |
-| `data_fine` | `finished_at` |
-| `tempo_esecuzione_ms` | `execution_time_ms` |
-| `percorso_output` | `output_path` |
-| `id_evento_tool` | `detected_event_id` |
-| `dati_originali_json` | `original_data_json` |
-| `id_config_valutazione` | `evaluation_configuration_id` |
-| `tolleranza_picco_s` | `peak_tolerance_s` |
-| `strategia_matching` | `matching_strategy` |
-| `id_valutazione` | `evaluation_id` |
-| `data_valutazione` | `evaluated_at` |
-| `id_abbinamento` | `match_id` |
-| `numero_evento_gt` | `ground_truth_event_number` |
-| `numero_evento_tool` | `detected_event_number` |
-| `errore_picco_campioni` | `peak_error_samples` |
-| `errore_picco_s` | `peak_error_s` |
-| `errore_ampiezza_us` | `amplitude_error_us` |
-| `errore_assoluto_ampiezza_us` | `absolute_amplitude_error_us` |
-| `numero_eventi_gt` | `ground_truth_event_count` |
-| `numero_eventi_tool` | `detected_event_count` |
-| `veri_positivi` | `true_positives` |
-| `falsi_positivi` | `false_positives` |
-| `falsi_negativi` | `false_negatives` |
-| `precisione` | `precision` |
-| `richiamo` | `recall` |
-| `mae_picco_s` | `peak_mae_s` |
-| `rmse_picco_s` | `peak_rmse_s` |
-| `bias_picco_s` | `peak_bias_s` |
-| `mae_ampiezza_us` | `amplitude_mae_us` |
-| `rmse_ampiezza_us` | `amplitude_rmse_us` |
-| `bias_ampiezza_us` | `amplitude_bias_us` |
-
-## Complete current schema
-
-### `edart_configuration`
-
-| Column | Type | Primary key |
+| Colonna | Tipo | Vincoli principali |
 |---|---|---|
-| `edart_configuration_id` | INTEGER | Yes |
-| `scenario_code` | TEXT |  |
-| `description` | TEXT |  |
-| `planned_signal_count` | INTEGER |  |
-| `lambda_scr_s` | REAL |  |
-| `lambda_art_s` | REAL |  |
-| `target_snr_db` | REAL |  |
-| `duration_s` | REAL |  |
-| `sampling_rate_hz` | REAL |  |
-
-### `generation`
-
-| Column | Type | Primary key |
-|---|---|---|
-| `generation_id` | INTEGER | Yes |
-| `edart_configuration_id` | INTEGER |  |
-| `generation_index` | INTEGER |  |
-| `seed` | INTEGER |  |
-| `generated_at` | TEXT |  |
-| `effective_snr_db` | REAL |  |
-| `actual_scr_count` | INTEGER |  |
-| `actual_artifact_count` | INTEGER |  |
-| `status` | TEXT |  |
-| `error_message` | TEXT |  |
+| `detected_event_id` | INTEGER | PK |
+| `execution_id` | INTEGER | NOT NULL, FK → tool_execution.execution_id |
+| `event_number` | INTEGER | NOT NULL |
+| `peak_sample` | INTEGER | NOT NULL |
+| `amplitude_us` | REAL |  |
 
 ### `eda_signal`
 
-| Column | Type | Primary key |
+| Colonna | Tipo | Vincoli principali |
 |---|---|---|
-| `signal_id` | INTEGER | Yes |
-| `generation_id` | INTEGER |  |
-| `sample_count` | INTEGER |  |
-| `data_format` | TEXT |  |
-| `file_path` | TEXT |  |
+| `signal_id` | INTEGER | PK |
+| `generation_id` | INTEGER | NOT NULL, FK → generation.generation_id |
+| `sample_count` | INTEGER | NOT NULL |
+| `file_path` | TEXT | NOT NULL |
 | `image_path` | TEXT |  |
-
-### `ground_truth_scr_event`
-
-| Column | Type | Primary key |
-|---|---|---|
-| `ground_truth_event_id` | INTEGER | Yes |
-| `signal_id` | INTEGER |  |
-| `event_number` | INTEGER |  |
-| `driver_sample` | INTEGER |  |
-| `onset_sample_gt` | INTEGER |  |
-| `peak_sample_gt` | INTEGER |  |
-| `amplitude_gt_us` | REAL |  |
 
 ### `eda_tool`
 
-| Column | Type | Primary key |
+| Colonna | Tipo | Vincoli principali |
 |---|---|---|
-| `tool_id` | INTEGER | Yes |
-| `tool_code` | TEXT |  |
-| `name` | TEXT |  |
-| `language` | TEXT |  |
-| `description` | TEXT |  |
+| `tool_id` | INTEGER | PK |
+| `tool_code` | TEXT | NOT NULL |
+| `name` | TEXT | NOT NULL |
+
+### `edart_configuration`
+
+| Colonna | Tipo | Vincoli principali |
+|---|---|---|
+| `edart_configuration_id` | INTEGER | PK |
+| `scenario_code` | TEXT | NOT NULL |
+| `description` | TEXT | NOT NULL |
+| `planned_signal_count` | INTEGER | NOT NULL |
+| `lambda_scr_s` | REAL | NOT NULL |
+| `lambda_art_s` | REAL |  |
+| `target_snr_db` | REAL |  |
+| `duration_s` | REAL | NOT NULL |
+| `sampling_rate_hz` | REAL | NOT NULL |
+
+### `evaluation_configuration`
+
+| Colonna | Tipo | Vincoli principali |
+|---|---|---|
+| `evaluation_configuration_id` | INTEGER | PK |
+| `name` | TEXT | NOT NULL |
+| `peak_tolerance_s` | REAL | NOT NULL |
+| `matching_strategy` | TEXT | NOT NULL |
+| `notes` | TEXT |  |
+
+### `event_match`
+
+| Colonna | Tipo | Vincoli principali |
+|---|---|---|
+| `match_id` | INTEGER | PK |
+| `evaluation_id` | INTEGER | NOT NULL, FK → execution_evaluation.evaluation_id |
+| `ground_truth_event_id` | INTEGER | NOT NULL, FK → ground_truth_scr_event.ground_truth_event_id |
+| `detected_event_id` | INTEGER | NOT NULL, FK → detected_scr_event.detected_event_id |
+
+### `execution_evaluation`
+
+| Colonna | Tipo | Vincoli principali |
+|---|---|---|
+| `evaluation_id` | INTEGER | PK |
+| `execution_id` | INTEGER | NOT NULL, FK → tool_execution.execution_id |
+| `evaluation_configuration_id` | INTEGER | NOT NULL, FK → evaluation_configuration.evaluation_configuration_id |
+
+### `generation`
+
+| Colonna | Tipo | Vincoli principali |
+|---|---|---|
+| `generation_id` | INTEGER | PK |
+| `edart_configuration_id` | INTEGER | NOT NULL, FK → edart_configuration.edart_configuration_id |
+| `generation_index` | INTEGER | NOT NULL |
+| `seed` | INTEGER | NOT NULL |
+| `generated_at` | TEXT | NOT NULL |
+| `effective_snr_db` | REAL |  |
+| `actual_artifact_count` | INTEGER |  |
+| `status` | TEXT | NOT NULL |
+| `error_message` | TEXT |  |
+
+### `ground_truth_scr_event`
+
+| Colonna | Tipo | Vincoli principali |
+|---|---|---|
+| `ground_truth_event_id` | INTEGER | PK |
+| `signal_id` | INTEGER | NOT NULL, FK → eda_signal.signal_id |
+| `event_number` | INTEGER | NOT NULL |
+| `driver_sample` | INTEGER | NOT NULL |
+| `peak_sample_gt` | INTEGER | NOT NULL |
+| `amplitude_gt_us` | REAL | NOT NULL |
 
 ### `tool_configuration`
 
-| Column | Type | Primary key |
+| Colonna | Tipo | Vincoli principali |
 |---|---|---|
-| `tool_configuration_id` | INTEGER | Yes |
-| `tool_id` | INTEGER |  |
-| `configuration_name` | TEXT |  |
-| `tool_version` | TEXT |  |
-| `algorithm` | TEXT |  |
-| `sampling_rate_hz` | REAL |  |
-| `peak_field` | TEXT |  |
-| `amplitude_field` | TEXT |  |
-| `parameters_json` | TEXT |  |
-| `environment_json` | TEXT |  |
-| `registered_at` | TEXT |  |
+| `tool_configuration_id` | INTEGER | PK |
+| `tool_id` | INTEGER | NOT NULL, FK → eda_tool.tool_id |
+| `configuration_name` | TEXT | NOT NULL |
+| `tool_version` | TEXT | NOT NULL |
+| `algorithm` | TEXT | NOT NULL |
+| `sampling_rate_hz` | REAL | NOT NULL |
+| `peak_field` | TEXT | NOT NULL |
+| `amplitude_field` | TEXT | NOT NULL |
+| `parameters_json` | TEXT | NOT NULL |
+| `environment_json` | TEXT | NOT NULL |
 | `notes` | TEXT |  |
 
 ### `tool_execution`
 
-| Column | Type | Primary key |
+| Colonna | Tipo | Vincoli principali |
 |---|---|---|
-| `execution_id` | INTEGER | Yes |
-| `signal_id` | INTEGER |  |
-| `tool_configuration_id` | INTEGER |  |
-| `repetition_number` | INTEGER |  |
-| `started_at` | TEXT |  |
+| `execution_id` | INTEGER | PK |
+| `signal_id` | INTEGER | NOT NULL, FK → eda_signal.signal_id |
+| `tool_configuration_id` | INTEGER | NOT NULL, FK → tool_configuration.tool_configuration_id |
+| `repetition_number` | INTEGER | NOT NULL |
+| `started_at` | TEXT | NOT NULL |
 | `finished_at` | TEXT |  |
 | `execution_time_ms` | REAL |  |
-| `status` | TEXT |  |
+| `status` | TEXT | NOT NULL |
 | `output_path` | TEXT |  |
 | `error_message` | TEXT |  |
+| `native_scr_count` | INTEGER |  |
 
-### `detected_scr_event`
+## Viste derivate
 
-| Column | Type | Primary key |
-|---|---|---|
-| `detected_event_id` | INTEGER | Yes |
-| `execution_id` | INTEGER |  |
-| `event_number` | INTEGER |  |
-| `peak_sample` | INTEGER |  |
-| `amplitude_us` | REAL |  |
-| `original_data_json` | TEXT |  |
-
-### `evaluation_configuration`
-
-| Column | Type | Primary key |
-|---|---|---|
-| `evaluation_configuration_id` | INTEGER | Yes |
-| `name` | TEXT |  |
-| `peak_tolerance_s` | REAL |  |
-| `matching_strategy` | TEXT |  |
-| `registered_at` | TEXT |  |
-| `notes` | TEXT |  |
-
-### `execution_evaluation`
-
-| Column | Type | Primary key |
-|---|---|---|
-| `evaluation_id` | INTEGER | Yes |
-| `execution_id` | INTEGER |  |
-| `evaluation_configuration_id` | INTEGER |  |
-| `evaluated_at` | TEXT |  |
-
-### `event_match`
-
-| Column | Type | Primary key |
-|---|---|---|
-| `match_id` | INTEGER | Yes |
-| `evaluation_id` | INTEGER |  |
-| `ground_truth_event_id` | INTEGER |  |
-| `detected_event_id` | INTEGER |  |
-
-### `event_comparison_view`
-
-| Column | Type | Primary key |
-|---|---|---|
-| `evaluation_id` | INTEGER |  |
-| `tool_code` | TEXT |  |
-| `configuration_name` | TEXT |  |
-| `signal_id` | INTEGER |  |
-| `ground_truth_event_number` | INTEGER |  |
-| `detected_event_number` | INTEGER |  |
-| `peak_sample_gt` | INTEGER |  |
-| `peak_sample_tool` | INTEGER |  |
-| `peak_error_samples` | Derived |  |
-| `peak_error_s` | Derived |  |
-| `amplitude_gt_us` | REAL |  |
-| `amplitude_tool_us` | REAL |  |
-| `amplitude_error_us` | Derived |  |
-| `absolute_amplitude_error_us` | Derived |  |
+`event_comparison_view` contiene una riga per coppia abbinata, con errori temporali e di ampiezza.
+`evaluation_metrics_view` contiene una riga per valutazione, con conteggi, punteggi, errori e numerosità delle ampiezze.
+Le metriche si calcolano nelle viste e non sono duplicate in altre tabelle.
 
 ### `evaluation_metrics_view`
 
-| Column | Type | Primary key |
-|---|---|---|
-| `evaluation_id` | INTEGER |  |
-| `execution_id` | INTEGER |  |
-| `tool_configuration_id` | INTEGER |  |
-| `evaluation_configuration_id` | INTEGER |  |
-| `signal_id` | INTEGER |  |
-| `ground_truth_event_count` | Derived |  |
-| `detected_event_count` | Derived |  |
-| `true_positives` | Derived |  |
-| `false_positives` | Derived |  |
-| `false_negatives` | Derived |  |
-| `precision` | Derived |  |
-| `recall` | Derived |  |
-| `f1_score` | Derived |  |
-| `peak_mae_s` | Derived |  |
-| `peak_rmse_s` | Derived |  |
-| `peak_bias_s` | Derived |  |
-| `amplitude_mae_us` | Derived |  |
-| `amplitude_rmse_us` | Derived |  |
-| `amplitude_bias_us` | Derived |  |
+`evaluation_id`, `execution_id`, `tool_configuration_id`, `evaluation_configuration_id`, `signal_id`, `ground_truth_event_count`, `detected_event_count`, `true_positives`, `false_positives`, `false_negatives`, `precision`, `recall`, `f1_score`, `peak_mae_s`, `peak_rmse_s`, `peak_bias_s`, `amplitude_mae_us`, `amplitude_rmse_us`, `amplitude_bias_us`, `native_scr_count`, `matched_amplitude_count`.
 
-## Verification artifacts
+### `event_comparison_view`
 
-- `outputs/english_schema_baseline_tests.log`: tests before the change.
-- `outputs/english_schema_full_tests.log`: tests with the English schema and migration cases.
-- `outputs/english_schema_original_hashes.json`: original database checksums.
-- `outputs/english_schema_migration_report.json`: full table/view comparisons for the five benchmark databases.
-- `outputs/english_schema_verification/verification_report.json`: dataset, output, matching and real-tool integration checks.
+`evaluation_id`, `tool_code`, `configuration_name`, `signal_id`, `ground_truth_event_number`, `detected_event_number`, `peak_sample_gt`, `peak_sample_tool`, `peak_error_samples`, `peak_error_s`, `amplitude_gt_us`, `amplitude_tool_us`, `amplitude_error_us`, `absolute_amplitude_error_us`.
 
-The migrated benchmark contains 860 signals and 2,580 completed executions and
-evaluations. Every source table cell and both SQL views matched after migration;
-matching was also recalculated on separate working copies and reproduced the
-same event associations and metrics. All six original database checksums,
-including the historical archive, remained unchanged.
+## Verifica
 
-A separate two-signal dataset was generated with the real EDArt implementation
-and analysed with NeuroKit2 and Ledalab TTP/CDA in MATLAB R2026a. All six
-executions and evaluations completed; matching plots, distributions, violin
-plots, heatmaps, Bland–Altman plots and Excel reports were generated successfully.
-The MATLAB batch interface now writes English status codes; the Python reader
-also accepts historical Italian status codes without rewriting old output files.
+Dalla cartella del progetto, con `PYTHONPATH=src`:
 
-Final verification: all 113 automated tests passed (105 pre-existing tests and
-8 migration/compatibility tests); Python compilation and `git diff --check`
-passed. Both validation commands also passed using the new default database.
+```powershell
+.venv\Scripts\python -m eda_benchmark.data_management.dataset.validate_dataset
+.venv\Scripts\python -m eda_benchmark.data_management.benchmark.validate_tool_database
+```

@@ -8,7 +8,7 @@ oggetti Python: percorsi `Path`, liste, tuple e dataclass.
 
 - `database_path: Path`: percorso del database SQLite. È un parametro obbligatorio
   nelle funzioni che accedono al database. Si può passare `DEFAULT_DATABASE_PATH`,
-  che identifica `data/generated/prototype/eda_dataset_en.sqlite3` nel progetto.
+  che identifica `data/generated/230_segnali_seed_casuali/eda_dataset_230.sqlite3` nel progetto.
 - Gli identificativi sono quelli salvati nelle rispettive tabelle; i campioni
   del segnale sono indicizzati da zero.
 - Frequenze in Hz, tempi dei picchi e tolleranze in secondi, tempi di elaborazione
@@ -33,8 +33,8 @@ oggetti Python: percorsi `Path`, liste, tuple e dataclass.
 | Tipo | Contenuto |
 | --- | --- |
 | `GroundTruthEvent` | Tupla `(event_number, peak_sample_gt, amplitude_gt_us)`. |
-| `Detection` | Tupla `(event_number, peak_sample, peak_time_s, amplitude_us)`. |
-| Evento per `save_generated_signal` | Tupla `(event_number, driver_sample, onset_sample_gt, peak_sample_gt, amplitude_gt_us)`. |
+| `Detection` | Tupla `(event_number, peak_sample, peak_time_s, amplitude_us)`. Il quarto elemento può essere `None` per un picco con posizione nota. |
+| Evento per `save_generated_signal` | Tupla `(event_number, driver_sample, peak_sample_gt, amplitude_gt_us)`. |
 | `DatabaseRow` | Riga `sqlite3.Row`, leggibile per nome del campo o per posizione. `dict(row)` la converte in un dizionario. |
 | `ToolConfiguration` | Dataclass immutabile con configurazione e parametri di un tool. |
 | `GenerationParameters` | Dataclass immutabile con scenario, seed e parametri di una generazione. |
@@ -115,7 +115,7 @@ if metadata is not None:
   calcolato contando le righe degli eventi. Include i segnali senza eventi con
   conteggio zero, seed, indice di generazione, parametri SCR/rumore/artefatti,
   SNR misurato e stato. `events` contiene ID, segnale, numero evento, campioni
-  del driver, dell'onset e del picco, e ampiezza teorica in microsiemens.
+  del driver e del picco, e ampiezza teorica in microsiemens.
 - **Errori:** `ValueError` se il controllo delle chiavi esterne rileva violazioni.
   Se non esistono segnali completati, restituisce due liste vuote.
 - **Uso:** riepilogo Excel GT, statistiche descrittive e grafici del dataset, separati dalle metriche
@@ -287,7 +287,7 @@ configurations = load_configurations(
   svuota fine, tempo ed errore. Una già completata viene conservata.
   Non avvia MATLAB o NeuroKit2 e non crea i file di output.
 
-### `complete_execution(database_path, execution_id, elapsed_ms, result_path, detections)`
+### `complete_execution(database_path, execution_id, elapsed_ms, result_path, detections, native_scr_count=None)`
 
 - **Descrizione:** salva le rilevazioni di un'esecuzione e la completa.
 - **Parametri:** `database_path: Path`; `execution_id: int`, ID esistente;
@@ -299,9 +299,10 @@ configurations = load_configurations(
 - **Effetti:** sostituisce gli eventi dell'esecuzione, salva tempo e percorso,
   registra la fine, imposta `COMPLETED` e cancella il messaggio d'errore.
   Tutte queste scritture sono nella stessa transazione. Il tempo del picco
-  viene conservato in `original_data_json`; non vengono create valutazioni.
+  non viene duplicato nel database: si ricava da `peak_sample / sampling_rate_hz`.
+  Non vengono create valutazioni.
 
-### `refresh_completed_timing(database_path, execution_id, started_at, elapsed_ms, result_path, detections)`
+### `refresh_completed_timing(database_path, execution_id, started_at, elapsed_ms, result_path, detections, native_scr_count=None)`
 
 - **Descrizione:** aggiorna la misura del tempo di un'esecuzione completata
   quando la nuova analisi produce gli stessi eventi salvati.
@@ -333,7 +334,8 @@ configurations = load_configurations(
 - **Valore restituito:** `None`; una lista vuota è ammessa.
 - **Errori:** `ValueError` se i numeri evento non sono consecutivi da 1,
   i campioni del picco sono duplicati o negativi, i tempi sono negativi o non
-  finiti oppure le ampiezze sono non finite o minori o uguali a zero.
+  finiti oppure un’ampiezza presente è non finita o minore o uguale a zero.
+  `None` rappresenta un’ampiezza mancante e mantiene l’evento nel matching.
 - **Effetti:** non accede al database. Non controlla il limite superiore del
   campione rispetto alla lunghezza del segnale né la corrispondenza tempo/campione.
 
@@ -374,11 +376,11 @@ fallite e in corso sono incluse; i tempi NULL restano `None`.
   ```text
   evaluation_id, signal_id, evaluation_configuration_id, tool_name, tool_configuration_id,
   sampling_rate_hz, execution_time_ms, scenario_code,
-  effective_snr_db, actual_scr_count, actual_artifact_count,
+  effective_snr_db, actual_artifact_count,
   ground_truth_event_count, detected_event_count, true_positives, false_positives,
   false_negatives, precision, recall, f1_score,
   peak_mae_s, peak_rmse_s, peak_bias_s,
-  amplitude_mae_us, amplitude_rmse_us, amplitude_bias_us
+  amplitude_mae_us, amplitude_rmse_us, amplitude_bias_us, native_scr_count
   ```
 
 - **Effetti:** sola lettura. Non esporta file CSV e non ricalcola il matching.
@@ -395,7 +397,9 @@ records = [dict(row) for row in evaluations]
 - **Parametri:** `database_path: Path`; `evaluation_name: str`.
 - **Valore restituito:** `list[DatabaseRow]`, con campi `tool_configuration_id`,
   `evaluation_configuration_id`, `signal_id`, `tool_name`, `algorithm`,
-  `ground_truth_event_count`, `detected_event_count`. L'ordine è per configurazione tool
+  `edart_configuration_id`, `scenario_code`, `ground_truth_event_count`, `detected_event_count`,
+  `native_scr_count`, `native_minus_gt`. I due campi nativi valgono NULL quando il
+  conteggio non è disponibile. L'ordine è per configurazione tool
   e segnale; restituisce `[]` se non trova valutazioni.
 - **Effetti:** sola lettura. Se esistono più ripetizioni valutate per lo stesso
   segnale/configurazione, vengono restituite più righe; il grafico verifica
@@ -423,21 +427,6 @@ records = [dict(row) for row in evaluations]
   sono native in µS; valori mancanti restano `None`. I tempi si ottengono
   dividendo i campioni dei picchi per la frequenza del segnale.
 
-### `load_mean_matched_amplitudes(database_path, evaluation_name)`
-
-- **Descrizione:** legge le ampiezze medie GT e tool sulle stesse coppie SCR
-  abbinate, con una riga per valutazione del segnale/configurazione tool.
-- **Parametri:** `database_path: Path`; `evaluation_name: str`.
-- **Valore restituito:** `list[DatabaseRow]` con `evaluation_id`,
-  `tool_configuration_id`, `evaluation_configuration_id`, `signal_id`, `edart_configuration_id`,
-  `tool_name`, `algorithm`, `matched_scr_count`, `mean_gt_amplitude_us` e
-  `mean_tool_amplitude_us`. L'ordine e' per tool, segnale e ripetizione.
-  Include soltanto esecuzioni completate della valutazione richiesta;
-  restituisce `[]` se non ne trova. I segnali senza match hanno conteggio 0
-  e medie `None`, non ampiezze zero. Le ampiezze sono native, in microsiemens.
-- **Effetti:** sola lettura. Non ricalcola il matching. Rimane disponibile per
-  analisi delle medie; i Bland-Altman correnti usano `load_matched_event_pairs`.
-
 ### `load_performance_metrics(database_path, evaluation_name)`
 
 - **Descrizione:** legge configurazioni, scenari e metriche da un unico
@@ -449,8 +438,8 @@ records = [dict(row) for row in evaluations]
     `configuration_name`, `tool_version`; comprende tutte le configurazioni.
   - `scenarios`: `edart_configuration_id`, `scenario_code`, `description`;
     comprende tutti gli scenari.
-  - `metric_rows`: `tool_configuration_id`, `edart_configuration_id`, `f1_score`, `ppv`;
-    contiene solo le valutazioni richieste. `ppv` corrisponde a `precision`.
+  - `metric_rows`: `tool_configuration_id`, `edart_configuration_id`, `f1_score`;
+    contiene solo le valutazioni richieste.
 - **Errori:** `ValueError` se il nome della configurazione di valutazione non
   esiste. Le liste possono essere vuote quando non ci sono dati associati.
 - **Effetti:** sola lettura. Non aggrega le metriche e non disegna le heatmap.
@@ -460,7 +449,7 @@ records = [dict(row) for row in evaluations]
 - **Descrizione:** legge valutazioni, eventi e coppie di matching già salvate,
   limitatamente alle esecuzioni `COMPLETED`.
 - **Parametri:** `database_path: Path`; `evaluation_name: str`, predefinito
-  `"LIU_HARALICK_2002_TOL_0_5S"`; `signal_id: int | None` e
+  `"LIU_HARALICK_TOL_0_5S"`; `signal_id: int | None` e
   `tool_configuration_id: int | None`, filtri opzionali. `None` non applica
   quel filtro.
 - **Valore restituito:** `list[SavedMatching]`, ordinata per segnale,
@@ -519,8 +508,9 @@ records = [dict(row) for row in evaluations]
   - `configurations`: righe `(edart_configuration_id, scenario_code,
     planned_signal_count, sampling_rate_hz, target_snr_db, lambda_art_s)`.
   - `generations`: righe `(generation_id, edart_configuration_id, generation_index,
-    stato, effective_snr_db, actual_scr_count, actual_artifact_count,
-    signal_id, sample_count, file_path, image_path)`.
+    stato, effective_snr_db, ground_truth_event_count, actual_artifact_count,
+    signal_id, sample_count, file_path, image_path)`. `ground_truth_event_count`
+    viene calcolato dagli eventi GT, senza duplicarlo in `generation`.
   - `foreign_key_violations`: righe di `PRAGMA foreign_key_check`; `[]` se le
     relazioni sono valide.
   - `events`: righe `(signal_id, driver_sample, peak_sample_gt)`, ordinate
@@ -622,7 +612,7 @@ from eda_benchmark.data_management.function_db.function_db import (
     fail_execution,
 )
 
-output_path = Path("outputs/tool_outputs/prototype/esempio/result.json")
+output_path = Path("outputs/tool_outputs/230_segnali_seed_casuali_position_matching/esempio/result.json")
 execution_id, should_run = begin_execution(
     database_path, signal_id, configuration_id, output_path,
 )

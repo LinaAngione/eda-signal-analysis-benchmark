@@ -23,6 +23,20 @@ from eda_benchmark.data_management.dataset.validate_dataset import validate_data
 
 
 class DatabaseConnectionTest(unittest.TestCase):
+    def test_archived_schemas_are_rejected_without_changes(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            for table in ("configurazione_edart (id INTEGER)", "eda_signal (data_format TEXT)"):
+                with self.subTest(table=table):
+                    path = Path(directory) / (table.split()[0] + ".sqlite3")
+                    with contextlib.closing(sqlite3.connect(path)) as connection, connection:
+                        connection.execute("CREATE TABLE " + table)
+                    original = path.read_bytes()
+                    for read_only in (False, True):
+                        with self.assertRaisesRegex(ValueError, "non supportato"):
+                            with open_database(path, read_only=read_only):
+                                pass
+                    self.assertEqual(path.read_bytes(), original)
+
     def test_read_only_connection_enables_foreign_keys_and_rejects_writes(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "dataset con spazi.sqlite3"
@@ -95,7 +109,7 @@ class DatabaseConnectionTest(unittest.TestCase):
             initialize_database(path)
             insert_scenario(path)
             generation_id = create_missing_generations(path)[0]
-            event = (1, 10, 10, 20, 0.5)
+            event = (1, 10, 20, 0.5)
             with self.assertRaises(sqlite3.IntegrityError):
                 save_generated_signal(
                     path, generation_id, 3840, "signals/signal.npz", "plots/signal.png",
@@ -117,7 +131,9 @@ class DatabaseConnectionTest(unittest.TestCase):
                     (signal_id,),
                 ).fetchall(), [(1, 20)])
                 self.assertEqual(reader.execute(
-                    "SELECT status, actual_scr_count FROM generation WHERE generation_id = ?",
+                    "SELECT g.status, (SELECT COUNT(*) FROM ground_truth_scr_event AS gt "
+                    "JOIN eda_signal AS s USING(signal_id) WHERE s.generation_id=g.generation_id) "
+                    "FROM generation AS g WHERE generation_id = ?",
                     (generation_id,),
                 ).fetchone(), ("COMPLETED", 1))
                 self.assertEqual(reader.execute("PRAGMA foreign_key_check").fetchall(), [])

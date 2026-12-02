@@ -22,8 +22,8 @@ from eda_benchmark.data_management.benchmark.insert_matching_configuration impor
 from eda_benchmark.evaluation.matching_evaluation.LiuHaralick_event_matching import (
     LIU_HARALICK_STRATEGY,
     match_events_one_to_one,
-    tolerance_seconds_to_samples,
 )
+from eda_benchmark.evaluation.matching_evaluation.event_matching_common import tolerance_seconds_to_samples
 from eda_benchmark.evaluation.matching_evaluation.plot_matching import (
     matching_plots_directory,
     create_matching_plots,

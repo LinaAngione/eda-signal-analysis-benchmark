@@ -66,9 +66,9 @@ class ToolDatabaseTest(unittest.TestCase):
                 """
                 INSERT INTO generation (
                     generation_id, edart_configuration_id, generation_index, seed,
-                    generated_at, actual_scr_count,
+                    generated_at,
                     actual_artifact_count, status
-                ) VALUES (1, 1, 1, 1234, '2026-09-04T12:00:00', 1, 0,
+                ) VALUES (1, 1, 1, 1234, '2026-09-04T12:00:00', 0,
                           'COMPLETED')
                 """
             )
@@ -76,16 +76,16 @@ class ToolDatabaseTest(unittest.TestCase):
                 """
                 INSERT INTO eda_signal (
                     signal_id, generation_id, sample_count,
-                    data_format, file_path
-                ) VALUES (1, 1, 100, 'NPZ', 'signals/test.npz')
+                    file_path
+                ) VALUES (1, 1, 100, 'signals/test.npz')
                 """
             )
             connection.execute(
                 """
                 INSERT INTO ground_truth_scr_event (
                     ground_truth_event_id, signal_id, event_number, driver_sample,
-                    onset_sample_gt, peak_sample_gt, amplitude_gt_us
-                ) VALUES (1, 1, 1, 10, 10, 20, 0.5)
+                    peak_sample_gt, amplitude_gt_us
+                ) VALUES (1, 1, 1, 10, 20, 0.5)
                 """
             )
             tool_id = connection.execute(
@@ -333,7 +333,7 @@ class ToolDatabaseTest(unittest.TestCase):
             output_directory.mkdir(parents=True)
             result_path = output_directory / "result.json"
             result_path.write_text("{}", encoding="utf-8")
-            return (
+            return PipelineResult(
                 result_path,
                 [(1, 21, 21 / 32, 0.6), (2, 50, 50 / 32, 0.3)],
                 "test",

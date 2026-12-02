@@ -9,7 +9,6 @@ import os
 import statistics
 import sys
 import tempfile
-import textwrap
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -28,10 +27,10 @@ import numpy as np  # noqa: E402
 
 matplotlib.use("Agg")
 from matplotlib import pyplot as plt  # noqa: E402
+from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
 
 from eda_benchmark.data_management.function_db.function_db import (  # noqa: E402
     DEFAULT_DATABASE_PATH,
-    PROJECT_ROOT,
     DatabaseRow,
     load_performance_metrics,
     load_report_evaluation,
@@ -43,7 +42,6 @@ from eda_benchmark.data_management.benchmark.insert_matching_configuration impor
 
 from eda_benchmark.utils.paths import dataset_output_directory  # noqa: E402
 
-DEFAULT_OUTPUT_DIRECTORY = dataset_output_directory(DEFAULT_DATABASE_PATH, "results", "figures") / "f1_heatmap"
 
 
 @dataclass(frozen=True)
@@ -74,23 +72,17 @@ def _summarize_scores(
     return summaries
 
 
-def _wrap_label(value: str, width: int) -> str:
-    return textwrap.fill(value, width=width, break_long_words=True)
+def tool_label(configuration) -> str:
+    name = configuration["tool_name"]
+    algorithm = configuration["algorithm"]
+    return f"{name} {algorithm}" if algorithm in {"TTP", "CDA"} else name
 
 
-def _configuration_detail(row: DatabaseRow) -> str:
-    configuration_tokens = str(row["configuration_name"]).split("_")
-    algorithm_tokens = str(row["algorithm"]).split("_")
-    normalized_tokens = [token.upper() for token in configuration_tokens]
-    normalized_algorithm = [token.upper() for token in algorithm_tokens]
-
-    for start in range(len(configuration_tokens) - len(algorithm_tokens) + 1):
-        if normalized_tokens[start : start + len(algorithm_tokens)] == normalized_algorithm:
-            remaining_tokens = configuration_tokens[start + len(algorithm_tokens) :]
-            if remaining_tokens:
-                return "_".join(remaining_tokens)
-            break
-    return str(row["configuration_name"])
+def ordered_configurations(configurations):
+    """Ordine delle figure della tesi, senza dipendere dagli ID del database."""
+    order = {"NeuroKit2": 0, "Ledalab TTP": 1, "Ledalab CDA": 2}
+    return sorted(configurations, key=lambda row: (
+        order.get(tool_label(row), 3), row["tool_configuration_id"]))
 
 
 def create_performance_heatmaps(
@@ -113,6 +105,7 @@ def create_performance_heatmaps(
     configurations, scenarios, metric_rows = load_performance_metrics(
         database_path, evaluation_name,
     )
+    configurations = ordered_configurations(configurations)
 
     if not configurations:
         raise ValueError("Il database non contiene configurazioni di tool.")
@@ -227,109 +220,68 @@ def _write_metric_heatmap(
     summaries: dict[tuple[int, int], MetricSummary],
     evaluation_name: str,
     metric_label: str,
+    *,
+    vmin: float = 0.0,
+    vmax: float = 1.0,
+    colour: str = "score",
+    decimals: int = 3,
+    show_all_n: bool = True,
+    title: str = "Mean per-signal F1 score by scenario",
+    subtitle: str = "Mean of defined per-signal scores",
 ) -> None:
-    matrix = np.full((len(configurations), len(scenarios)), np.nan, dtype=float)
-    for row_index, configuration in enumerate(configurations):
-        for column_index, scenario in enumerate(scenarios):
-            key = (configuration["tool_configuration_id"], scenario["edart_configuration_id"])
-            summary = summaries.get(key, MetricSummary())
+    """Renderer comune alle sei heatmap definitive; valori e N dagli stessi gruppi."""
+    matrix = np.full((len(configurations), len(scenarios)), np.nan)
+    for i, config in enumerate(configurations):
+        for j, scenario in enumerate(scenarios):
+            summary = summaries.get((config["tool_configuration_id"], scenario["edart_configuration_id"]), MetricSummary())
             if summary.mean is not None:
-                matrix[row_index, column_index] = summary.mean
-
-    color_map = plt.get_cmap("RdBu").copy()
-    color_map.set_bad("#E2E5E9")
-    figure_width = max(13.0, 1.35 * len(scenarios))
-    figure_height = max(4.8, 0.85 * len(configurations) + 2.5)
-    figure, axis = plt.subplots(figsize=(figure_width, figure_height))
+                matrix[i, j] = summary.mean
+    if colour == "positive":
+        cmap = LinearSegmentedColormap.from_list("error_positive", plt.get_cmap("RdBu_r")(np.linspace(.5, 1, 256)))
+    else:
+        cmap = plt.get_cmap("RdBu_r" if colour == "signed" else "RdBu").copy()
+    cmap = cmap.with_extremes(bad="#E2E5E9")
+    fig, ax = plt.subplots(figsize=(max(9, len(scenarios) * 1.28), max(4.75, len(configurations) * .75 + 2.5)))
     try:
-        image = axis.imshow(
-            np.ma.masked_invalid(matrix),
-            cmap=color_map,
-            vmin=0.0,
-            vmax=1.0,
-            aspect="auto",
-            interpolation="none",
-        )
-
-        scenario_labels = [
-            _wrap_label(str(row["description"]), 17)
-            for row in scenarios
-        ]
-        configuration_labels = []
-        for row in configurations:
-            first_line = (
-                f"{row['tool_name']} — {str(row['algorithm']).replace('_', ' ')} "
-                f"({row['tool_version']}; cfg {row['tool_configuration_id']})"
-            )
-            detail = _configuration_detail(row)
-            configuration_labels.append(
-                f"{_wrap_label(first_line, 40)}\n{_wrap_label(detail, 40)}"
-            )
-
-        axis.set_xticks(range(len(scenarios)))
-        axis.set_xticklabels(
-            scenario_labels,
-            rotation=35,
-            ha="right",
-            rotation_mode="anchor",
-            fontsize=8,
-        )
-        axis.set_yticks(range(len(configurations)))
-        axis.set_yticklabels(configuration_labels, fontsize=8)
-        axis.set_xlabel("Scenario del dataset")
-        axis.set_title(
-            f"{metric_label} medio per scenario e configurazione del tool\n"
-            f"Media dei valori per segnale · valutazione: {evaluation_name}"
-        )
-
-        axis.set_xticks(np.arange(-0.5, len(scenarios), 1), minor=True)
-        axis.set_yticks(np.arange(-0.5, len(configurations), 1), minor=True)
-        axis.grid(which="minor", color="white", linewidth=2)
-        axis.tick_params(which="minor", bottom=False, left=False)
-
-        for row_index, configuration in enumerate(configurations):
-            for column_index, scenario in enumerate(scenarios):
-                key = (configuration["tool_configuration_id"], scenario["edart_configuration_id"])
-                summary = summaries.get(key, MetricSummary())
-                total_count = summary.evaluations
+        fig.subplots_adjust(left=.16, right=.91, top=.78, bottom=.25)
+        image = ax.imshow(np.ma.masked_invalid(matrix), cmap=cmap, vmin=vmin, vmax=vmax, aspect="auto", interpolation="nearest")
+        scenario_labels = [f"S{row['edart_configuration_id']:02d}" for row in scenarios]
+        ax.set_xticks(range(len(scenarios)), scenario_labels, fontsize=11)
+        labels = [tool_label(row) for row in configurations]
+        ax.set_yticks(range(len(configurations)), [label if labels.count(label) == 1 else f"{label} (cfg {row['tool_configuration_id']})" for row, label in zip(configurations, labels)], fontsize=11)
+        ax.set_xlabel("Scenario", fontsize=12, labelpad=8)
+        ax.tick_params(length=0, pad=8)
+        ax.set_xticks(np.arange(-.5, len(scenarios), 1), minor=True)
+        ax.set_yticks(np.arange(-.5, len(configurations), 1), minor=True)
+        ax.grid(which="minor", color="white", linewidth=1.2)
+        ax.tick_params(which="minor", bottom=False, left=False)
+        for spine in ax.spines.values():
+            spine.set_visible(False)
+        for i, config in enumerate(configurations):
+            for j, scenario in enumerate(scenarios):
+                summary = summaries.get((config["tool_configuration_id"], scenario["edart_configuration_id"]), MetricSummary())
                 if summary.mean is None:
-                    annotation = "—" if total_count == 0 else f"n.d.\n(0/{total_count})"
-                    axis.text(
-                        column_index,
-                        row_index,
-                        annotation,
-                        ha="center",
-                        va="center",
-                        color="#555555",
-                        fontsize=10,
-                    )
-                    continue
-
-                mean_score = summary.mean
-                red, green, blue, _ = color_map(mean_score)
-                luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
-                text_color = "#111111" if luminance > 0.56 else "white"
-                axis.text(
-                    column_index,
-                    row_index,
-                    (
-                        f"{mean_score:.3f}\n(n={summary.defined})"
-                        if summary.defined == total_count
-                        else f"{mean_score:.3f}\n(n={summary.defined}/{total_count})"
-                    ),
-                    ha="center",
-                    va="center",
-                    color=text_color,
-                    fontsize=8,
-                )
-
-        color_bar = figure.colorbar(image, ax=axis, fraction=0.025, pad=0.02)
-        color_bar.set_label(metric_label, rotation=270, labelpad=16)
-        color_bar.set_ticks(np.linspace(0.0, 1.0, 6))
-        figure.tight_layout()
-        figure.savefig(output_path, dpi=300, bbox_inches="tight")
+                    label = "—" if not summary.evaluations else f"n.d.\n(0/{summary.evaluations})"
+                    text_colour = "#555555"
+                else:
+                    value = summary.mean
+                    label = f"{value:+.{decimals}f}" if colour == "signed" else f"{value:.{decimals}f}"
+                    if show_all_n or summary.defined != summary.evaluations:
+                        count = str(summary.defined) if summary.defined == summary.evaluations else f"{summary.defined}/{summary.evaluations}"
+                        label += f"\n(n={count})"
+                    r, g, b, _ = cmap(image.norm(value))
+                    text_colour = "white" if .2126*r + .7152*g + .0722*b < .5 else "#17212B"
+                ax.text(j, i, label, ha="center", va="center", color=text_colour, fontsize=10)
+        bar = fig.colorbar(image, ax=ax, fraction=.028, pad=.025)
+        bar.set_label(metric_label, fontsize=11, labelpad=10)
+        bar.outline.set_visible(False)
+        fig.suptitle(title, fontsize=16, fontweight="bold", y=.96)
+        fig.text(.51, .84, subtitle, ha="center", fontsize=11, color="#46515B")
+        fig.text(.16, .09, "n: defined values / evaluations; undefined values are excluded.", fontsize=9, color="#46515B")
+        fig.text(.16, .035, f"Evaluation: {evaluation_name}", fontsize=9, color="#46515B")
+        fig.savefig(output_path, dpi=300, facecolor="white")
     finally:
-        plt.close(figure)
+        plt.close(fig)
 
 
 def parse_arguments() -> argparse.Namespace:

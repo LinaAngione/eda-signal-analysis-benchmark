@@ -35,18 +35,18 @@ class DatasetDistributionsTest(unittest.TestCase):
             )
             for signal_id, count, state in [(1, 0, "COMPLETED"), (2, 1, "COMPLETED"), (3, 2, "COMPLETED"), (4, 1, "IN_PROGRESS")]:
                 connection.execute(
-                    "INSERT INTO generation (generation_id, edart_configuration_id, generation_index, seed, generated_at, actual_scr_count, status) VALUES (?, 1, ?, ?, '2026-10-11', ?, ?)",
-                    (signal_id, signal_id, signal_id, count, state),
+                    "INSERT INTO generation (generation_id, edart_configuration_id, generation_index, seed, generated_at, status) VALUES (?, 1, ?, ?, '2026-10-11', ?)",
+                    (signal_id, signal_id, signal_id, state),
                 )
                 connection.execute(
-                    "INSERT INTO eda_signal (signal_id, generation_id, sample_count, data_format, file_path) VALUES (?, ?, 3840, 'NPZ', ?)",
+                    "INSERT INTO eda_signal (signal_id, generation_id, sample_count, file_path) VALUES (?, ?, 3840, ?)",
                     (signal_id, signal_id, f"signal_{signal_id}.npz"),
                 )
             for signal_id, number, amplitude in [(2, 1, 0.2), (3, 1, 0.5), (3, 2, 0.7), (4, 1, 9.0)]:
                 driver = number * 100
                 connection.execute(
-                    "INSERT INTO ground_truth_scr_event (signal_id, event_number, driver_sample, onset_sample_gt, peak_sample_gt, amplitude_gt_us) VALUES (?, ?, ?, ?, ?, ?)",
-                    (signal_id, number, driver, driver, driver + 32, amplitude),
+                    "INSERT INTO ground_truth_scr_event (signal_id, event_number, driver_sample, peak_sample_gt, amplitude_gt_us) VALUES (?, ?, ?, ?, ?)",
+                    (signal_id, number, driver, driver + 32, amplitude),
                 )
 
     def test_zero_event_signals_included_and_incomplete_generations_excluded(self):
@@ -58,13 +58,13 @@ class DatasetDistributionsTest(unittest.TestCase):
         self.assertAlmostEqual(np.mean([e["amplitude_gt_us"] for e in events]), 1.4 / 3)
         self.assertAlmostEqual(np.mean([s["ampiezza_media_scr_us"] for s in signals[1:]]), 0.4)
 
-    def test_corrupt_count_and_out_of_bounds_peak_rejected(self):
+    def test_corrupt_numbering_and_out_of_bounds_peak_rejected(self):
         with open_database(self.database) as connection:
-            connection.execute("UPDATE generation SET actual_scr_count=99 WHERE generation_id=2")
-        with self.assertRaisesRegex(ValueError, "Conteggio SCR incoerente"):
+            connection.execute("UPDATE ground_truth_scr_event SET event_number=99 WHERE signal_id=2")
+        with self.assertRaisesRegex(ValueError, "Numerazione degli eventi non consecutiva"):
             prepare_data(*load_dataset_characteristics(self.database))
         with open_database(self.database) as connection:
-            connection.execute("UPDATE generation SET actual_scr_count=1 WHERE generation_id=2")
+            connection.execute("UPDATE ground_truth_scr_event SET event_number=1 WHERE signal_id=2")
             connection.execute("UPDATE ground_truth_scr_event SET peak_sample_gt=3840 WHERE signal_id=2")
         with self.assertRaisesRegex(ValueError, "Picco fuori dal segnale"):
             prepare_data(*load_dataset_characteristics(self.database))
@@ -87,8 +87,8 @@ class DatasetDistributionsTest(unittest.TestCase):
         self.assertEqual(float(rows[0]["media"]), 1.)
         self.assertEqual(int(rows[1]["n"]), 3)
         self.assertAlmostEqual(float(rows[1]["media"]), 1.4 / 3)
-        self.assertEqual(len(list(output.glob("*.png"))), 3)
-        self.assertEqual(len(list(output.glob("*.svg"))), 3)
+        self.assertEqual(len(list(output.glob("*.png"))), 7)
+        self.assertEqual(len(list(output.glob("*.svg"))), 7)
         self.assertEqual(hashlib.sha256(self.database.read_bytes()).hexdigest(), before)
         with open_database(self.database, read_only=True) as connection:
             self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])

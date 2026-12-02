@@ -80,7 +80,7 @@ def tool_configurations(matlab_executable: str = "matlab") -> tuple[dict[str, An
                 "peaks": {
                     "method": "neurokit",
                     "amplitude_min_relative": 0.1,
-                    "missing_amplitude_policy": "exclude_peak",
+                    "missing_amplitude_policy": "retain_peak_for_matching",
                 },
                 "source_indexing": "zero_based",
                 "stored_indexing": "zero_based",

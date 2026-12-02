@@ -7,7 +7,7 @@ dataset, quindi applica:
 2. `eda_phasic(..., method="highpass")`;
 3. `eda_peaks(..., method="neurokit", amplitude_min=0.1)`.
 
-La soglia `amplitude_min` e' relativa all'ampiezza massima e puo' essere
+La soglia `amplitude_min` e' relativa alla prominenza massima e puo' essere
 modificata con `--amplitude-min-relative`.
 Il cutoff di pulizia (3 Hz), l'ordine del filtro di pulizia (4) e l'ordine
 del filtro fasico (2) sono i default della versione di NeuroKit2 registrata;
@@ -24,10 +24,9 @@ Dal root del progetto:
 ```
 
 Gli output vengono salvati in
-`outputs/tool_outputs/prototype/neurokit2/single_signal/signal_0001/`:
+`outputs/tool_outputs/230_segnali_seed_casuali_position_matching/neurokit2/single_signal/signal_0001/`:
 
-Con un diverso `--database`, `prototype` viene sostituito automaticamente dal
-nome della sua cartella. `--output-directory` resta disponibile per scegliere
+Con un diverso `--database`, la cartella degli output segue automaticamente il dataset. `--output-directory` resta disponibile per scegliere
 una destinazione esplicita.
 
 - `neurokit2_events.csv`: picchi rilevati da NeuroKit2;

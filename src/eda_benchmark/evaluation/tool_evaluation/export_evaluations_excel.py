@@ -17,10 +17,18 @@ if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
 
 from eda_benchmark.data_management.function_db.function_db import (  # noqa: E402
-    DEFAULT_DATABASE_PATH, PROJECT_ROOT, load_evaluation_views,
+    DEFAULT_DATABASE_PATH, load_evaluation_views,
 )
 
+from eda_benchmark.utils.paths import dataset_output_directory
+
+EXCEL_COLUMN_LABELS = {"detected_event_count": "Events used for matching"}
+
 FORMULA_LEGEND = (
+    ("Coppie con ampiezza", "matched_amplitude_count conta le coppie abbinate con ampiezza disponibile. Tutte le coppie abbinate contribuiscono agli errori temporali."),
+    ("Conteggio nativo", "native_scr_count: SCR_Peaks_N, TTP.nSCR o CDA.nSCR sull’intero segnale. Conteggio vs GT e Bland–Altman usano questo campo; NULL indica dato non acquisito."),
+    ("Errori dei conteggi", "Per segnale d = native_scr_count - ground_truth_event_count. Bias = media(d); MAE = media(abs(d)); RMSE = sqrt(media(d²)), globalmente o per scenario. Unità: SCR/segnale. NULL esclusi, N disponibili esplicito."),
+    ("Events used for matching", "detected_event_count conta gli eventi rilevati dal tool e ammessi al matching (TP + FP), prima dell'abbinamento con la ground truth. Puo' differire da native_scr_count. Precisione, recall e F1 derivano dalle associazioni di questi eventi."),
     ("Popolazione", "Metriche per valutazione di un segnale/tool; errori soltanto sulle coppie SCR abbinate. Valori esportati dalle viste SQL, senza ricalcolo in Python."),
     ("TP, FP, FN", "TP = coppie abbinate; FP = eventi tool - TP; FN = eventi GT - TP. Conteggi di eventi."),
     ("Precisione / PPV", "TP / detected_event_count. Non definita (cella vuota) se il tool non rileva eventi."),
@@ -41,13 +49,13 @@ FORMULA_LEGEND = (
 
 
 def report_directory(database_path: Path) -> Path:
-    return PROJECT_ROOT / "outputs" / "reports" / database_path.resolve().parent.name
+    return dataset_output_directory(database_path, "outputs", "reports") / "excel"
 
 
 def add_table(workbook: Workbook, name: str, columns, rows):
     """Formato condiviso dai report; i valori SQLite mantengono il loro tipo."""
     sheet = workbook.create_sheet(name)
-    sheet.append(tuple(columns))
+    sheet.append(tuple(EXCEL_COLUMN_LABELS.get(column, column) for column in columns))
     for row in rows:
         sheet.append(tuple(row))
     sheet.freeze_panes = "A2"
@@ -110,7 +118,7 @@ def export_evaluations_excel(database_path: Path, output_path: Path, *, overwrit
     views = load_evaluation_views(database_path)
     workbook = Workbook()
     workbook.remove(workbook.active)
-    notes = "Fonte: " + str(database_path.resolve()) + "\n\n" + "\n".join(f"{field}: {text}" for field, text in FORMULA_LEGEND[:12])
+    notes = "Fonte: " + str(database_path.resolve()) + "\n\n" + "\n".join(f"{field}: {text}" for field, text in FORMULA_LEGEND)
     for name, (columns, rows) in views.items():
         sheet = add_table(workbook, name, columns, rows)
         sheet["A1"].comment = Comment(notes, "EDA benchmark")

@@ -38,7 +38,6 @@ CREATE TABLE IF NOT EXISTS generation (
     seed INTEGER NOT NULL,
     generated_at TEXT NOT NULL,
     effective_snr_db REAL,
-    actual_scr_count INTEGER,
     actual_artifact_count INTEGER,
     status TEXT NOT NULL CHECK (status IN ('IN_PROGRESS', 'COMPLETED', 'FAILED')),
     error_message TEXT,
@@ -54,7 +53,6 @@ CREATE TABLE IF NOT EXISTS eda_signal (
     signal_id INTEGER PRIMARY KEY,
     generation_id INTEGER NOT NULL UNIQUE,
     sample_count INTEGER NOT NULL CHECK (sample_count > 0),
-    data_format TEXT NOT NULL CHECK (length(trim(data_format)) > 0),
     file_path TEXT NOT NULL UNIQUE CHECK (length(trim(file_path)) > 0),
     image_path TEXT
         CHECK (image_path IS NULL OR length(trim(image_path)) > 0),
@@ -68,8 +66,7 @@ CREATE TABLE IF NOT EXISTS ground_truth_scr_event (
     signal_id INTEGER NOT NULL,
     event_number INTEGER NOT NULL CHECK (event_number > 0),
     driver_sample INTEGER NOT NULL CHECK (driver_sample >= 0),
-    onset_sample_gt INTEGER NOT NULL CHECK (onset_sample_gt = driver_sample),
-    peak_sample_gt INTEGER NOT NULL CHECK (peak_sample_gt > onset_sample_gt),
+    peak_sample_gt INTEGER NOT NULL CHECK (peak_sample_gt > driver_sample),
     amplitude_gt_us REAL NOT NULL CHECK (amplitude_gt_us > 0),
     FOREIGN KEY (signal_id)
         REFERENCES eda_signal (signal_id)

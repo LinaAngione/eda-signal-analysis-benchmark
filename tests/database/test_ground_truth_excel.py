@@ -29,18 +29,18 @@ class GroundTruthExcelTest(unittest.TestCase):
             )
             for signal_id, count, state in [(1, 0, "COMPLETED"), (2, 2, "COMPLETED"), (3, 1, "IN_PROGRESS")]:
                 connection.execute(
-                    "INSERT INTO generation (generation_id, edart_configuration_id, generation_index, seed, generated_at, actual_scr_count, actual_artifact_count, status) VALUES (?, 1, ?, ?, '2026-10-12', ?, 0, ?)",
-                    (signal_id, signal_id, signal_id, count, state),
+                    "INSERT INTO generation (generation_id, edart_configuration_id, generation_index, seed, generated_at, actual_artifact_count, status) VALUES (?, 1, ?, ?, '2026-10-12', 0, ?)",
+                    (signal_id, signal_id, signal_id, state),
                 )
                 connection.execute(
-                    "INSERT INTO eda_signal (signal_id, generation_id, sample_count, data_format, file_path) VALUES (?, ?, 3840, 'NPZ', ?)",
+                    "INSERT INTO eda_signal (signal_id, generation_id, sample_count, file_path) VALUES (?, ?, 3840, ?)",
                     (signal_id, signal_id, f"signal_{signal_id}.npz"),
                 )
             for signal_id, number, amplitude in [(2, 1, 0.24822828771891925), (2, 2, 0.5), (3, 1, 9.0)]:
                 driver = number * 100
                 connection.execute(
-                    "INSERT INTO ground_truth_scr_event (signal_id, event_number, driver_sample, onset_sample_gt, peak_sample_gt, amplitude_gt_us) VALUES (?, ?, ?, ?, ?, ?)",
-                    (signal_id, number, driver, driver, driver + 32, amplitude),
+                    "INSERT INTO ground_truth_scr_event (signal_id, event_number, driver_sample, peak_sample_gt, amplitude_gt_us) VALUES (?, ?, ?, ?, ?)",
+                    (signal_id, number, driver, driver + 32, amplitude),
                 )
 
     def read_excel(self, path):
@@ -54,15 +54,15 @@ class GroundTruthExcelTest(unittest.TestCase):
         self.assertEqual(workbook.sheetnames, ["Eventi SCR GT", "Segnali", "Legenda formule"])
         events, signals = workbook.worksheets[:2]
         self.assertEqual((events.max_row, signals.max_row), (3, 3))
-        self.assertEqual([cell.value for cell in events[2]][:7], [1, 2, "SCN_TEST", 1, 100, 100, 132])
-        self.assertAlmostEqual(events["H2"].value, 0.24822828771891925, places=15)
-        self.assertEqual([cell.value for cell in events[2]][8:], [32, 3.125, 3.125, 4.125])
+        self.assertEqual([cell.value for cell in events[2]][:6], [1, 2, "SCN_TEST", 1, 100, 132])
+        self.assertAlmostEqual(events["G2"].value, 0.24822828771891925, places=15)
+        self.assertEqual([cell.value for cell in events[2]][7:], [32, 3.125, 4.125])
         self.assertEqual((signals["K2"].value, signals["L2"].value), (0, 0))
+        self.assertIsNone(signals["N2"].value)
         self.assertIsNone(signals["O2"].value)
         self.assertIsNone(signals["P2"].value)
-        self.assertIsNone(signals["Q2"].value)
         self.assertEqual(events.freeze_panes, "C2")
-        self.assertEqual(events.auto_filter.ref, "A1:L3")
+        self.assertEqual(events.auto_filter.ref, "A1:J3")
         self.assertEqual(self.database.read_bytes(), before)
 
     def test_cli_refreshes_existing_dataset_when_no_generation_is_pending(self):

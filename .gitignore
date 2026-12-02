@@ -20,6 +20,7 @@ Thumbs.db
 !.env.example
 
 # Temporary files
+/old/
 /tmp/
 node_modules/
 *.tmp
@@ -35,6 +36,7 @@ data/processed/**
 results/**
 !results/README.md
 outputs/tool_outputs/prototype/**
+outputs/**
 
 # Third-party tools downloaded locally
 external/*

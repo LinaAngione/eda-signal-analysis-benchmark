@@ -50,14 +50,14 @@ class LedalabDatabaseBatchTest(unittest.TestCase):
                 )
                 connection.execute(
                     "INSERT INTO eda_signal (signal_id, generation_id, "
-                    "sample_count, data_format, file_path) "
-                    "VALUES (?, ?, 64, 'NPZ', ?)",
+                    "sample_count, file_path) "
+                    "VALUES (?, ?, 64, ?)",
                     (signal_id, signal_id, f"signals/{signal_id}.npz"),
                 )
                 connection.execute(
                     "INSERT INTO ground_truth_scr_event (signal_id, event_number, "
-                    "driver_sample, onset_sample_gt, peak_sample_gt, amplitude_gt_us) "
-                    "VALUES (?, 1, 10, 10, 20, 0.5)", (signal_id,),
+                    "driver_sample, peak_sample_gt, amplitude_gt_us) "
+                    "VALUES (?, 1, 10, 20, 0.5)", (signal_id,),
                 )
                 np.savez_compressed(
                     self.directory / "signals" / f"{signal_id}.npz",
@@ -87,19 +87,17 @@ class LedalabDatabaseBatchTest(unittest.TestCase):
         connection.execute("PRAGMA foreign_keys = ON")
         return connection
 
-    def test_reads_historical_and_english_matlab_summary_statuses(self):
+    def test_reads_matlab_summary_statuses(self):
         summary = self.directory / "summary.csv"
         summary.write_text(
-            "signal_id,status,ledalab_version,processing_ms,error_message\n"
-            "1,COMPLETATA,V3.4.9,10,\n"
-            "2,COMPLETED,V3.4.9,11,\n"
-            "3,FALLITA,,,Errore precedente\n"
-            "4,FAILED,,,Current error\n", encoding="utf-8",
+            "signal_id,status,ledalab_version,processing_ms,error_message,native_scr_count\n"
+            "1,COMPLETED,V3.4.9,10,,2\n"
+            "2,FAILED,,,Current error,\n", encoding="utf-8",
         )
         rows = _read_batch_summary(summary)
-        self.assertEqual([rows[i][0] for i in range(1, 5)],
-                         ["COMPLETED", "COMPLETED", "FAILED", "FAILED"])
-        self.assertEqual(summary.read_text(encoding="utf-8").count("COMPLETATA"), 1)
+        self.assertEqual(rows[1], ("COMPLETED", "V3.4.9", 10., "", 2))
+        self.assertEqual(rows[2][0], "FAILED")
+        self.assertIsNone(rows[2][4])
 
     def fake_matlab(self, manifest, summary, _, __, threshold, algorithm, optimization):
         with manifest.open(encoding="utf-8", newline="") as handle:
@@ -108,7 +106,7 @@ class LedalabDatabaseBatchTest(unittest.TestCase):
         with summary.open("w", encoding="utf-8", newline="") as handle:
             writer = csv.writer(handle)
             writer.writerow([
-                "signal_id", "status", "ledalab_version", "processing_ms", "error_message",
+                "signal_id", "status", "ledalab_version", "processing_ms", "error_message", "native_scr_count",
             ])
             for row in rows:
                 signal_id = int(row["signalid"])
@@ -120,7 +118,7 @@ class LedalabDatabaseBatchTest(unittest.TestCase):
                     f"peak_sample,peak_time_s,amplitude_us\n{peak},{peak / 32},0.5\n",
                     encoding="utf-8",
                 )
-                writer.writerow([signal_id, "COMPLETED", "V3.4.9", 10 + signal_id, ""])
+                writer.writerow([signal_id, "COMPLETED", "V3.4.9", 10 + signal_id, "", 2])
         return "Log del lotto"
 
     def run_benchmark(self, algorithm=None, refresh=False):

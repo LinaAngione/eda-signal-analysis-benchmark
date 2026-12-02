@@ -20,12 +20,25 @@ from typing import Any
 
 PROJECT_ROOT = Path(__file__).resolve().parents[4]
 DEFAULT_DATABASE_PATH = (
-    PROJECT_ROOT / "data" / "generated" / "prototype" / "eda_dataset_en.sqlite3"
+    PROJECT_ROOT / "data" / "generated" / "230_segnali_seed_casuali"
+    / "eda_dataset_230.sqlite3"
 )
 GroundTruthEvent = tuple[int, int, float]
-Detection = tuple[int, int, float, float]
+Detection = tuple[int, int, float, float | None]
 DatabaseRow = sqlite3.Row
 DEFAULT_EVALUATION_NAME = "LIU_HARALICK_TOL_0_5S"
+
+# Rifiuta gli schemi archiviati prima di eseguire operazioni sul database.
+_LEGACY_COLUMNS = {
+    "eda_signal": {"data_format"},
+    "ground_truth_scr_event": {"onset_sample_gt"},
+    "detected_scr_event": {"original_data_json"},
+    "generation": {"actual_scr_count"},
+    "eda_tool": {"language", "description"},
+    "tool_configuration": {"registered_at"},
+    "evaluation_configuration": {"registered_at"},
+    "execution_evaluation": {"evaluated_at"},
+}
 
 
 @contextmanager
@@ -60,10 +73,16 @@ def open_database(
             "AND name = 'configurazione_edart'"
         ).fetchone():
             raise ValueError(
-                "Database con schema italiano: usare la copia inglese "
-                f"{database_path.with_stem(database_path.stem + '_en').name}, "
-                "oppure crearla con data_management/migrate_database_to_english.py "
-                "--database <percorso_originale>. Il database originale non e' stato modificato."
+                "Database con schema italiano non supportato. Usare il database "
+                "definitivo o un nuovo database con lo schema corrente. "
+                "Le procedure storiche sono archiviate in old/."
+            )
+        if any(fields & {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}
+               for table, fields in _LEGACY_COLUMNS.items()):
+            raise ValueError(
+                "Database con schema precedente non supportato. Usare il database "
+                "definitivo o un nuovo database con lo schema corrente. "
+                "Le procedure storiche sono archiviate in old/."
             )
         with connection:
             if read_only:
@@ -265,7 +284,7 @@ def begin_execution(
             """
             UPDATE tool_execution
             SET started_at = ?, finished_at = NULL, execution_time_ms = NULL,
-                status = 'IN_PROGRESS', output_path = ?, error_message = NULL
+                status = 'IN_PROGRESS', output_path = ?, error_message = NULL, native_scr_count = NULL
             WHERE execution_id = ?
             """,
             (started_at, stored_output, execution_id),
@@ -287,7 +306,7 @@ def validate_detections(detections: list[Detection]) -> None:
             raise ValueError("Il tool ha restituito un picco negativo.")
         if not math.isfinite(peak_time_s) or peak_time_s < 0:
             raise ValueError("Il tool ha restituito un tempo del picco non valido.")
-        if not math.isfinite(amplitude_us) or amplitude_us <= 0:
+        if amplitude_us is not None and (not math.isfinite(amplitude_us) or amplitude_us <= 0):
             raise ValueError("Il tool ha restituito un'ampiezza non positiva.")
 
 
@@ -297,6 +316,7 @@ def complete_execution(
     elapsed_ms: float,
     result_path: Path,
     detections: list[Detection],
+    native_scr_count: int | None = None,
 ) -> None:
     validate_detections(detections)
     with open_database(database_path) as connection:
@@ -308,8 +328,8 @@ def complete_execution(
             """
             INSERT INTO detected_scr_event (
                 execution_id, event_number, peak_sample,
-                amplitude_us, original_data_json
-            ) VALUES (?, ?, ?, ?, ?)
+                amplitude_us
+            ) VALUES (?, ?, ?, ?)
             """,
             [
                 (
@@ -317,26 +337,22 @@ def complete_execution(
                     number,
                     peak,
                     amplitude,
-                    json.dumps(
-                        {"peak_time_s": peak_time},
-                        sort_keys=True,
-                        separators=(",", ":"),
-                    ),
                 )
-                for number, peak, peak_time, amplitude in detections
+                for number, peak, _, amplitude in detections
             ],
         )
         connection.execute(
             """
             UPDATE tool_execution
             SET finished_at = ?, execution_time_ms = ?, status = 'COMPLETED',
-                output_path = ?, error_message = NULL
+                output_path = ?, error_message = NULL, native_scr_count = ?
             WHERE execution_id = ?
             """,
             (
                 utc_now(),
                 elapsed_ms,
                 stored_output_path(result_path),
+                native_scr_count,
                 execution_id,
             ),
         )
@@ -349,8 +365,9 @@ def refresh_completed_timing(
     elapsed_ms: float,
     result_path: Path,
     detections: list[Detection],
+    native_scr_count: int | None = None,
 ) -> None:
-    """Aggiorna solo il tempo se gli eventi della nuova analisi coincidono."""
+    """Aggiorna il tempo quando gli eventi e i conteggi disponibili coincidono."""
 
     validate_detections(detections)
     if not math.isfinite(elapsed_ms) or elapsed_ms < 0:
@@ -379,15 +396,16 @@ def refresh_completed_timing(
             """
             UPDATE tool_execution
             SET started_at = ?, finished_at = ?, execution_time_ms = ?,
-                output_path = ?
+                output_path = ?, native_scr_count = COALESCE(?, native_scr_count)
             WHERE execution_id = ? AND status = 'COMPLETED'
+                AND (native_scr_count IS NULL OR ? IS NULL OR native_scr_count = ?)
             """,
             (
                 started_at,
                 utc_now(),
                 elapsed_ms,
                 stored_output_path(result_path),
-                execution_id,
+                native_scr_count, execution_id, native_scr_count, native_scr_count,
             ),
         )
         if updated.rowcount != 1:
@@ -408,7 +426,7 @@ def fail_execution(
         connection.execute(
             """
             UPDATE tool_execution
-            SET finished_at = ?, execution_time_ms = NULL, status = 'FAILED',
+            SET finished_at = ?, execution_time_ms = NULL, native_scr_count = NULL, status = 'FAILED',
                 error_message = ?
             WHERE execution_id = ?
             """,
@@ -558,7 +576,7 @@ def mark_generation_failed(
             """
             UPDATE generation
             SET status = 'FAILED', effective_snr_db = NULL,
-                actual_scr_count = NULL, actual_artifact_count = NULL,
+                actual_artifact_count = NULL,
                 error_message = ?
             WHERE generation_id = ? AND status = 'IN_PROGRESS'
             """,
@@ -572,7 +590,7 @@ def save_generated_signal(
     expected_samples: int,
     npz_path: str,
     image_path: str,
-    events: list[tuple[int, int, int, int, float]],
+    events: list[tuple[int, int, int, float]],
     effective_snr: float | None,
     artifact_count: int,
 ) -> int:
@@ -582,9 +600,9 @@ def save_generated_signal(
         cursor = connection.execute(
             """
             INSERT INTO eda_signal (
-                generation_id, sample_count, data_format,
+                generation_id, sample_count,
                 file_path, image_path
-            ) VALUES (?, ?, 'NPZ_COMPRESSED', ?, ?)
+            ) VALUES (?, ?, ?, ?)
             """,
             (generation_id, expected_samples, npz_path, image_path),
         )
@@ -592,21 +610,21 @@ def save_generated_signal(
         connection.executemany(
             """
             INSERT INTO ground_truth_scr_event (
-                signal_id, event_number, driver_sample, onset_sample_gt,
+                signal_id, event_number, driver_sample,
                 peak_sample_gt, amplitude_gt_us
-            ) VALUES (?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?)
             """,
             [(signal_id, *event) for event in events],
         )
         updated = connection.execute(
             """
             UPDATE generation
-            SET effective_snr_db = ?, actual_scr_count = ?,
+            SET effective_snr_db = ?,
                 actual_artifact_count = ?, status = 'COMPLETED',
                 error_message = NULL
             WHERE generation_id = ? AND status = 'IN_PROGRESS'
             """,
-            (effective_snr, len(events), artifact_count, generation_id),
+            (effective_snr, artifact_count, generation_id),
         )
         if updated.rowcount != 1:
             raise RuntimeError(
@@ -858,7 +876,6 @@ SELECT
     e.execution_time_ms,
     ce.scenario_code,
     g.effective_snr_db,
-    g.actual_scr_count,
     g.actual_artifact_count,
     m.ground_truth_event_count,
     m.detected_event_count,
@@ -873,7 +890,9 @@ SELECT
     m.peak_bias_s,
     m.amplitude_mae_us,
     m.amplitude_rmse_us,
-    m.amplitude_bias_us
+    m.amplitude_bias_us,
+    m.native_scr_count AS native_scr_count,
+    m.matched_amplitude_count AS matched_amplitude_count
 FROM evaluation_metrics_view AS m
 JOIN tool_execution AS e
     ON e.execution_id = m.execution_id
@@ -906,15 +925,19 @@ SELECT
     m.evaluation_configuration_id,
     m.signal_id,
     g.edart_configuration_id,
+    ce.scenario_code,
     t.name AS tool_name,
     ct.algorithm,
     m.ground_truth_event_count,
-    m.detected_event_count
+    m.detected_event_count,
+    m.native_scr_count AS native_scr_count,
+    m.native_scr_count - m.ground_truth_event_count AS native_minus_gt
 FROM evaluation_metrics_view AS m
 JOIN eda_signal AS s
     ON s.signal_id = m.signal_id
 JOIN generation AS g
     ON g.generation_id = s.generation_id
+JOIN edart_configuration AS ce ON ce.edart_configuration_id = g.edart_configuration_id
 JOIN tool_configuration AS ct ON ct.tool_configuration_id = m.tool_configuration_id
 JOIN eda_tool AS t ON t.tool_id = ct.tool_id
 JOIN evaluation_configuration AS cv
@@ -985,51 +1008,6 @@ def load_matched_event_pairs(
         ).fetchall()
 
 
-MEAN_MATCHED_AMPLITUDE_QUERY = """
-SELECT
-    v.evaluation_id,
-    e.tool_configuration_id,
-    v.evaluation_configuration_id,
-    e.signal_id,
-    g.edart_configuration_id,
-    t.name AS tool_name,
-    ct.algorithm,
-    COUNT(a.match_id) AS matched_scr_count,
-    AVG(gt.amplitude_gt_us) AS mean_gt_amplitude_us,
-    AVG(et.amplitude_us) AS mean_tool_amplitude_us
-FROM execution_evaluation AS v
-JOIN tool_execution AS e USING (execution_id)
-JOIN tool_configuration AS ct USING (tool_configuration_id)
-JOIN eda_tool AS t USING (tool_id)
-JOIN evaluation_configuration AS cv USING (evaluation_configuration_id)
-JOIN eda_signal AS s ON s.signal_id = e.signal_id
-JOIN generation AS g USING (generation_id)
-LEFT JOIN event_match AS a USING (evaluation_id)
-LEFT JOIN ground_truth_scr_event AS gt USING (ground_truth_event_id)
-LEFT JOIN detected_scr_event AS et USING (detected_event_id)
-WHERE cv.name = ? AND e.status = 'COMPLETED'
-GROUP BY v.evaluation_id
-ORDER BY e.tool_configuration_id, e.signal_id, e.repetition_number
-"""
-
-
-def load_mean_matched_amplitudes(
-    database_path: Path,
-    evaluation_name: str,
-) -> list[DatabaseRow]:
-    """Legge le ampiezze medie delle stesse SCR abbinate, per segnale e tool.
-
-    Le valutazioni senza match hanno matched_scr_count = 0 e medie NULL.
-    """
-
-    with open_database(database_path, read_only=True) as connection:
-        connection.row_factory = sqlite3.Row
-        return connection.execute(
-            MEAN_MATCHED_AMPLITUDE_QUERY,
-            (evaluation_name,),
-        ).fetchall()
-
-
 CONFIGURATION_QUERY = """
 SELECT
     ct.tool_configuration_id,
@@ -1054,8 +1032,7 @@ METRICS_QUERY = """
 SELECT
     m.tool_configuration_id,
     ce.edart_configuration_id,
-    m.f1_score,
-    m.precision AS ppv
+    m.f1_score
 FROM evaluation_metrics_view AS m
 JOIN eda_signal AS s ON s.signal_id = m.signal_id
 JOIN generation AS g ON g.generation_id = s.generation_id
@@ -1322,14 +1299,6 @@ def recalculate_evaluations(
                     "DELETE FROM event_match WHERE evaluation_id = ?",
                     (evaluation_id,),
                 )
-                connection.execute(
-                    """
-                    UPDATE execution_evaluation
-                    SET evaluated_at = CURRENT_TIMESTAMP
-                    WHERE evaluation_id = ?
-                    """,
-                    (evaluation_id,),
-                )
 
             connection.executemany(
                 """
@@ -1353,7 +1322,7 @@ def load_dataset_characteristics(
             raise ValueError("Il database contiene violazioni delle chiavi esterne.")
         signals = connection.execute("""
             SELECT s.signal_id, s.sample_count, g.generation_id,
-                   g.actual_scr_count, c.edart_configuration_id, c.scenario_code,
+                   c.edart_configuration_id, c.scenario_code,
                    c.description, c.duration_s, c.sampling_rate_hz,
                    g.seed, g.generation_index, g.actual_artifact_count,
                    c.lambda_scr_s, c.lambda_art_s, c.target_snr_db,
@@ -1370,7 +1339,7 @@ def load_dataset_characteristics(
         events = connection.execute("""
             SELECT e.ground_truth_event_id, e.signal_id, e.event_number,
                    e.peak_sample_gt, e.amplitude_gt_us,
-                   e.driver_sample, e.onset_sample_gt
+                   e.driver_sample
             FROM ground_truth_scr_event AS e
             JOIN eda_signal AS s USING (signal_id)
             JOIN generation AS g USING (generation_id)
@@ -1393,7 +1362,9 @@ def load_dataset_validation_data(database_path: Path) -> dict[str, Any]:
                 """).fetchall(),
             "generations": connection.execute("""
                 SELECT g.generation_id, g.edart_configuration_id, g.generation_index,
-                       g.status, g.effective_snr_db, g.actual_scr_count,
+                       g.status, g.effective_snr_db,
+                       (SELECT COUNT(*) FROM ground_truth_scr_event AS gt
+                        WHERE gt.signal_id = s.signal_id) AS ground_truth_event_count,
                        g.actual_artifact_count, s.signal_id,
                        s.sample_count, s.file_path, s.image_path
                 FROM generation AS g

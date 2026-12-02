@@ -56,7 +56,6 @@ from eda_benchmark.evaluation.matching_evaluation.plot_matching import (  # noqa
 )
 from eda_benchmark.evaluation.tool_evaluation import plot_bland_altman  # noqa: E402
 from eda_benchmark.data_management.function_db.function_db import (  # noqa: E402
-    load_mean_matched_amplitudes,
     load_matched_event_pairs,
     load_evaluation_views,
     load_report_evaluation,
@@ -97,9 +96,9 @@ class DatabaseEvaluationTest(unittest.TestCase):
                 """
                 INSERT INTO generation (
                     generation_id, edart_configuration_id, generation_index, seed,
-                    generated_at, actual_scr_count,
+                    generated_at,
                     actual_artifact_count, status
-                ) VALUES (1, 1, 1, 1234, '2026-09-21T12:00:00', 2, 0,
+                ) VALUES (1, 1, 1, 1234, '2026-09-21T12:00:00', 0,
                           'COMPLETED')
                 """
             )
@@ -107,20 +106,20 @@ class DatabaseEvaluationTest(unittest.TestCase):
                 """
                 INSERT INTO eda_signal (
                     signal_id, generation_id, sample_count,
-                    data_format, file_path
-                ) VALUES (1, 1, 100, 'NPZ', 'signals/test.npz')
+                    file_path
+                ) VALUES (1, 1, 100, 'signals/test.npz')
                 """
             )
             connection.executemany(
                 """
                 INSERT INTO ground_truth_scr_event (
                     ground_truth_event_id, signal_id, event_number, driver_sample,
-                    onset_sample_gt, peak_sample_gt, amplitude_gt_us
-                ) VALUES (?, 1, ?, ?, ?, ?, ?)
+                    peak_sample_gt, amplitude_gt_us
+                ) VALUES (?, 1, ?, ?, ?, ?)
                 """,
                 [
-                    (1, 1, 10, 10, 20, 0.5),
-                    (2, 2, 30, 30, 40, 0.4),
+                    (1, 1, 10, 20, 0.5),
+                    (2, 2, 30, 40, 0.4),
                 ],
             )
             tool_id = connection.execute(
@@ -226,6 +225,22 @@ class DatabaseEvaluationTest(unittest.TestCase):
             export_execution_times_excel(self.database_path, output)
         self.assertFalse(output.exists())
 
+    def test_peak_with_missing_amplitude_is_matched_by_position(self) -> None:
+        with contextlib.closing(self.connect()) as connection, connection:
+            connection.execute("UPDATE detected_scr_event SET amplitude_us=NULL WHERE peak_sample=21")
+        _, _, result = run_matching_evaluation(self.database_path)
+        self.assertEqual((result.matches, result.false_positives, result.false_negatives), (2, 1, 0))
+        pairs = load_matched_event_pairs(self.database_path)
+        self.assertIsNone(pairs[0]["amplitude_error_us"])
+        self.assertAlmostEqual(pairs[0]["peak_error_s"], 1 / 32)
+        with contextlib.closing(self.connect()) as connection:
+            metrics = connection.execute(
+                "SELECT true_positives, matched_amplitude_count, amplitude_mae_us "
+                "FROM evaluation_metrics_view"
+            ).fetchone()
+        self.assertEqual(metrics[:2], (2, 1))
+        self.assertAlmostEqual(metrics[2], 0.1)
+
     def test_registers_and_applies_configuration_idempotently(self) -> None:
         config_id, created, summary = run_matching_evaluation(self.database_path)
         self.assertTrue(created)
@@ -296,9 +311,6 @@ class DatabaseEvaluationTest(unittest.TestCase):
             )
         run_matching_evaluation(self.database_path)
         with contextlib.closing(self.connect()) as connection, connection:
-            connection.execute(
-                "UPDATE execution_evaluation SET evaluated_at = '2000-01-01'"
-            )
             evaluations_before = connection.execute(
                 "SELECT * FROM execution_evaluation ORDER BY evaluation_id"
             ).fetchall()
@@ -388,15 +400,17 @@ class DatabaseEvaluationTest(unittest.TestCase):
         with contextlib.closing(self.connect()) as connection, connection:
             connection.execute("UPDATE evaluation_configuration SET name='PROVA_0_5S', peak_tolerance_s=0.5")
         original = self.database_path.read_bytes()
-        module = "eda_benchmark.evaluation.matching_evaluation.plot_matching"
         root = self.database_path.parent / "workspace"
-        with patch(f"{module}.PROJECT_ROOT", root):
+        with patch("eda_benchmark.utils.paths.PROJECT_ROOT", root):
             paths = create_matching_plots(self.database_path)
             expected = root / "outputs/matching" / self.database_path.parent.name
             self.assertEqual(paths[0].parent, expected / "signal_0001")
-            legacy = root / "outputs/matching/prototype/plots"
-            legacy.mkdir(parents=True)
-            self.assertEqual(matching_plots_directory(root / "data/generated/prototype/db.sqlite3"), legacy)
+            sibling = self.database_path.with_stem("eda_dataset_en_position_matching")
+            self.assertEqual(matching_plots_directory(sibling), expected.with_name(expected.name + "_position_matching"))
+            renamed_database = root / "data/generated/230_segnali_seed_casuali/eda_dataset_230.sqlite3"
+            with patch("eda_benchmark.utils.paths.DEFAULT_DATABASE_PATH", renamed_database):
+                self.assertEqual(matching_plots_directory(renamed_database),
+                                 root / "outputs/matching/230_segnali_seed_casuali_position_matching")
             self.assertEqual(matching_plots_directory(root / "data/generated/prova_0_7s/db.sqlite3"), root / "outputs/matching/prova_0_7s")
         self.assertEqual(self.database_path.read_bytes(), original)
 
@@ -441,13 +455,13 @@ class DatabaseEvaluationTest(unittest.TestCase):
             )
             connection.execute(
                 "INSERT INTO eda_signal (signal_id, generation_id, sample_count, "
-                "data_format, file_path) VALUES (2, 2, 100, 'NPZ', 'signals/test2.npz')"
+                "file_path) VALUES (2, 2, 100, 'signals/test2.npz')"
             )
             connection.executemany(
                 "INSERT INTO ground_truth_scr_event (ground_truth_event_id, signal_id, event_number, "
-                "driver_sample, onset_sample_gt, peak_sample_gt, amplitude_gt_us) "
-                "VALUES (?, 2, ?, ?, ?, ?, 0.5)",
-                [(101, 1, 54, 54, 64), (102, 2, 86, 86, 96)],
+                "driver_sample, peak_sample_gt, amplitude_gt_us) "
+                "VALUES (?, 2, ?, ?, ?, 0.5)",
+                [(101, 1, 54, 64), (102, 2, 86, 96)],
             )
             execution_id = connection.execute(
                 "INSERT INTO tool_execution (signal_id, tool_configuration_id, started_at, "
@@ -477,13 +491,13 @@ class DatabaseEvaluationTest(unittest.TestCase):
                     (target, source),
                 )
                 connection.execute(
-                    "INSERT INTO eda_signal (signal_id,generation_id,sample_count,data_format,file_path) "
-                    "SELECT ?,?,sample_count,data_format,? FROM eda_signal WHERE signal_id=?",
+                    "INSERT INTO eda_signal (signal_id,generation_id,sample_count,file_path) "
+                    "SELECT ?,?,sample_count,? FROM eda_signal WHERE signal_id=?",
                     (target, target, f"signals/test{target}.npz", source),
                 )
                 connection.execute(
-                    "INSERT INTO ground_truth_scr_event (signal_id,event_number,driver_sample,onset_sample_gt,peak_sample_gt,amplitude_gt_us) "
-                    "SELECT ?,event_number,driver_sample,onset_sample_gt,peak_sample_gt,amplitude_gt_us FROM ground_truth_scr_event WHERE signal_id=?",
+                    "INSERT INTO ground_truth_scr_event (signal_id,event_number,driver_sample,peak_sample_gt,amplitude_gt_us) "
+                    "SELECT ?,event_number,driver_sample,peak_sample_gt,amplitude_gt_us FROM ground_truth_scr_event WHERE signal_id=?",
                     (target, source),
                 )
                 execution = connection.execute(
@@ -498,7 +512,9 @@ class DatabaseEvaluationTest(unittest.TestCase):
                     (execution, source),
                 )
 
-    def test_count_bland_altman_separates_scenarios_and_includes_unmatched_events(self) -> None:
+            connection.execute("UPDATE tool_execution SET native_scr_count = CASE WHEN signal_id IN (1,3) THEN 4 ELSE 2 END")
+
+    def test_count_bland_altman_uses_native_counts_per_scenario(self) -> None:
         self._add_second_signal_in_each_scenario()
         run_matching_evaluation(self.database_path)
         before = self.database_path.read_bytes()
@@ -508,8 +524,8 @@ class DatabaseEvaluationTest(unittest.TestCase):
             )
         self.assertEqual(len(paths), 2)
         self.assertEqual([p.name.rsplit("_scenario_", 1)[1] for p in paths], ["1.png", "2.png"])
-        # Tre rilevamenti, due match: il conteggio comprende il falso positivo.
-        np.testing.assert_array_equal(draw.call_args_list[0].args[0], [3, 3])
+        # Four native peaks, three retained events and two matches.
+        np.testing.assert_array_equal(draw.call_args_list[0].args[0], [4, 4])
         np.testing.assert_array_equal(draw.call_args_list[0].args[1], [2, 2])
         np.testing.assert_array_equal(draw.call_args_list[1].args[0], [2, 2])
         np.testing.assert_array_equal(draw.call_args_list[1].args[1], [2, 2])
@@ -605,15 +621,18 @@ class DatabaseEvaluationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"Nessuna coppia SCR abbinata"):
             plot_bland_altman.create_time_bland_altman_plots(self.database_path,self.database_path.parent/"plots","MISSING")
 
-    def test_amplitude_means_loader_remains_available_for_other_analyses(self) -> None:
+
+    def test_amplitude_plot_omits_scenarios_without_matches(self) -> None:
         self._insert_second_signal_for_bland_altman()
         run_matching_evaluation(self.database_path)
         with contextlib.closing(self.connect()) as connection, connection:
             connection.execute("DELETE FROM event_match WHERE ground_truth_event_id=101")
-        rows=load_mean_matched_amplitudes(self.database_path,DEFAULT_EVALUATION_NAME)
-        self.assertEqual([r["matched_scr_count"] for r in rows],[2,0])
-        self.assertIsNone(rows[1]["mean_gt_amplitude_us"])
-        self.assertEqual(len(plot_bland_altman.create_amplitude_bland_altman_plots(self.database_path,self.database_path.parent/"plots")),1)
+        original = self.database_path.read_bytes()
+        paths = plot_bland_altman.create_amplitude_bland_altman_plots(
+            self.database_path, self.database_path.parent / "plots"
+        )
+        self.assertEqual(len(paths), 1)
+        self.assertEqual(self.database_path.read_bytes(), original)
 
     def test_bland_altman_cli_selects_measures_per_scenario(self) -> None:
         self._add_second_signal_in_each_scenario()
@@ -662,7 +681,10 @@ class DatabaseEvaluationTest(unittest.TestCase):
             self.assertEqual(workbook.sheetnames, list(views))
             for name, (columns, rows) in views.items():
                 exported = list(workbook[name].values)
-                self.assertEqual(exported[0], columns)
+                self.assertEqual(exported[0], tuple(
+                    "Events used for matching" if column == "detected_event_count" else column
+                    for column in columns
+                ))
                 self.assertEqual(len(exported) - 1, len(rows))
                 for actual, expected in zip(exported[1:], rows):
                     for value, original in zip(actual, expected):
@@ -687,10 +709,10 @@ class DatabaseEvaluationTest(unittest.TestCase):
             paths = generate_excel_reports(self.database_path, output)
         self.assertEqual([p.name for p in paths], list(REPORT_FILES))
         figures = figures_root / "results/figures" / self.database_path.parent.name
-        self.assertEqual(len(list(figures.rglob("*.png"))), 8)
+        self.assertEqual(len(list(figures.rglob("*.png"))), 17)
         self.assertFalse((output / "grafici").exists())
         self.assertEqual(self.database_path.read_bytes(), original)
-        expected_images = {"Heatmap_EDA.xlsx": 1, "Tabelle_Bland_Altman.xlsx": 3,
+        expected_images = {"Heatmap_EDA.xlsx": 6, "Tabelle_Bland_Altman.xlsx": 3,
                            "Bland_Altman_Tempi.xlsx": 2, "Bland_Altman_Ampiezze.xlsx": 2}
         for path in paths:
             workbook = load_workbook(path)
@@ -702,7 +724,19 @@ class DatabaseEvaluationTest(unittest.TestCase):
                     self.assertIn("PROVA_0_5S", workbook["Legenda formule"]["B3"].value)
                 self.assertEqual(sum(len(s._images) for s in workbook), expected_images.get(path.name, 0))
                 if path.name == "Heatmap_EDA.xlsx":
-                    self.assertEqual(workbook.sheetnames, ["F1", "Legenda formule"])
+                    self.assertEqual(workbook.sheetnames, ["F1", "Bias conteggi nativi", "MAE conteggi nativi",
+                                                         "RMSE conteggi nativi", "MAE tempi", "MAE ampiezze", "Legenda formule"])
+                    # Due errori di conteggio pari a 2: RMSE per scenario = 2.
+                    self.assertEqual(workbook["RMSE conteggi nativi"]["G2"].value, 2.)
+                    self.assertEqual(workbook["RMSE conteggi nativi"]["D2"].value, 2)
+                if path.name == "Tabelle_Bland_Altman.xlsx":
+                    for sheet in workbook:
+                        if sheet.title.startswith("Tool "):
+                            headers = tuple(cell.value for cell in sheet[1])
+                            self.assertNotIn("Events used for matching", headers)
+                            self.assertNotIn("detected_event_count", headers)
+                            self.assertIn("native_scr_count", headers)
+                            self.assertIn("ground_truth_event_count", headers)
                 if path.name == "Riepilogo_confronto_tool.xlsx":
                     data = list(workbook["Riepilogo"].values)
                     # F1 medio = media dei quattro F1 per segnale, come nella heatmap.
@@ -723,8 +757,8 @@ class DatabaseEvaluationTest(unittest.TestCase):
                 SELECT 'ALTRA', matching_strategy, 0.5 FROM evaluation_configuration
                 """)
             connection.execute("""
-                INSERT INTO execution_evaluation (execution_id, evaluation_configuration_id, evaluated_at)
-                SELECT execution_id, 2, evaluated_at FROM execution_evaluation
+                INSERT INTO execution_evaluation (execution_id, evaluation_configuration_id)
+                SELECT execution_id, 2 FROM execution_evaluation
                 """)
         with self.assertRaisesRegex(ValueError, "--evaluation-name"):
             load_report_evaluation(self.database_path)

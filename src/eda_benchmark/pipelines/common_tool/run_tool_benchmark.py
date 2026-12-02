@@ -24,12 +24,11 @@ if str(SRC_DIRECTORY) in sys.path:
 sys.path.insert(0, str(SRC_DIRECTORY))
 
 from eda_benchmark.pipelines.common_tool.common_tool import (  # noqa: E402
-    DEFAULT_DATABASE_PATH,
     PipelineResult,
-    PROJECT_ROOT,
 )
 from eda_benchmark.pipelines.ledalab.database_batch import run_database_batch  # noqa: E402
 from eda_benchmark.data_management.function_db.function_db import (  # noqa: E402
+    DEFAULT_DATABASE_PATH,
     ToolConfiguration,
     begin_execution,
     complete_execution,
@@ -53,7 +52,6 @@ from eda_benchmark.pipelines.neurokit2.run_single_signal import (  # noqa: E402
 
 from eda_benchmark.utils.paths import dataset_output_directory  # noqa: E402
 
-DEFAULT_OUTPUT_ROOT = dataset_output_directory(DEFAULT_DATABASE_PATH, "outputs", "tool_outputs")
 SUPPORTED_TOOL_CODES = ("LEDALAB", "NEUROKIT2")
 
 
@@ -69,6 +67,8 @@ def _run_neurokit2(
     cleaning = parameters["cleaning"]
     phasic = parameters["phasic"]
     peaks = parameters["peaks"]
+    if peaks.get("missing_amplitude_policy") == "exclude_peak":
+        raise ValueError("Configurazione storica non supportata: i picchi senza ampiezza devono entrare nel matching.")
     return run_neurokit2_single_signal(
         database_path=database_path,
         signal_id=signal_id,
@@ -190,10 +190,12 @@ def run_benchmark(
                     continue
 
             try:
-                result_path, detections, version_found, elapsed_ms = runner(
+                result = runner(
                     database_path, current_signal_id, output_directory,
                     configuration, ledalab_directory, matlab_executable,
                 )
+                result_path, detections = result.result_path, result.detections
+                version_found, elapsed_ms = result.tool_version, result.elapsed_ms
                 if version_found != configuration.tool_version:
                     raise RuntimeError(
                         f"Versione attesa {configuration.tool_version}, "
@@ -202,11 +204,11 @@ def run_benchmark(
                 if completed_id is not None:
                     refresh_completed_timing(
                         database_path, execution_id, started_at,
-                        elapsed_ms, result_path, detections,
+                        elapsed_ms, result_path, detections, result.native_scr_count,
                     )
                 else:
                     complete_execution(
-                        database_path, execution_id, elapsed_ms, result_path, detections,
+                        database_path, execution_id, elapsed_ms, result_path, detections, result.native_scr_count,
                     )
             except Exception as error:
                 if completed_id is None:

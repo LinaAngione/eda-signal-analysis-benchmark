@@ -29,10 +29,10 @@ if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
 
 from eda_benchmark.data_management.dataset.edart_extended import (
-    EDArt,
     EDArtExtended,
     SCREventGroundTruth,
 )
+from EDArt_python.EDArt import EDArt
 from eda_benchmark.data_management.function_db.function_db import (
     DEFAULT_DATABASE_PATH,
     create_missing_generations,
@@ -79,8 +79,6 @@ def validate_events(
     for expected_number, event in enumerate(events, start=1):
         if event.event_number != expected_number or event.driver_sample <= previous:
             raise ValueError("Eventi SCR non ordinati o non numerati consecutivamente.")
-        if event.onset_sample_gt != event.driver_sample:
-            raise ValueError("onset_sample_gt deve coincidere con driver_sample.")
         if not 0 <= event.driver_sample < expected_samples:
             raise ValueError("Evento SCR fuori dai limiti del segnale.")
         if not event.driver_sample < event.peak_sample_gt < expected_samples:
@@ -222,7 +220,7 @@ def generate_and_store_signal(database_path: Path, generation_id: int) -> Stored
         signal_id = save_generated_signal(
             database_path, generation_id, expected_samples,
             relative_path, relative_image_path,
-            [(event.event_number, event.driver_sample, event.onset_sample_gt,
+            [(event.event_number, event.driver_sample,
               event.peak_sample_gt, event.amplitude_gt_us) for event in events],
             effective_snr, artifact_count,
         )
@@ -254,17 +252,17 @@ def save_ground_truth_excel(database_path: Path) -> Path:
     sheet = workbook.active
     sheet.title = "Eventi SCR GT"
     columns = ("ground_truth_event_id signal_id scenario_code event_number driver_sample "
-               "onset_sample_gt peak_sample_gt amplitude_gt_us sampling_rate_hz").split()
-    sheet.append(columns + ["driver_time_s", "onset_time_gt_s", "peak_time_gt_s"])
+               "peak_sample_gt amplitude_gt_us sampling_rate_hz").split()
+    sheet.append(columns + ["driver_time_s", "peak_time_gt_s"])
     for event in events:
         row = by_signal[event["signal_id"]] | dict(event)
         fs = row["sampling_rate_hz"]
         sheet.append([row[key] for key in columns] + [row[key] / fs for key in
-                     ("driver_sample", "onset_sample_gt", "peak_sample_gt")])
+                     ("driver_sample", "peak_sample_gt")])
     sheet = workbook.create_sheet("Segnali")
     columns = ("signal_id generation_id edart_configuration_id scenario_code description "
                "generation_index seed sampling_rate_hz duration_s sample_count "
-               "actual_scr_count ground_truth_peak_count actual_artifact_count lambda_scr_s "
+               "ground_truth_peak_count actual_artifact_count lambda_scr_s "
                "lambda_art_s target_snr_db effective_snr_db status").split()
     sheet.append(columns)
     for signal in signals:
@@ -278,12 +276,11 @@ def save_ground_truth_excel(database_path: Path) -> Path:
         ("scenario_code / description", "Codice e descrizione dello scenario EDArt."),
         ("event_number", "Numero progressivo della SCR nel segnale, a partire da 1."),
         ("driver_sample", "Campione dell'impulso SMNA che genera la SCR. Gli indici dei campioni partono da 0."),
-        ("onset_sample_gt", "Inizio teorico della risposta; coincide con driver_sample per convenzione del modello EDArt."),
         ("peak_sample_gt", "Campione del massimo teorico della singola risposta. SCR vicine possono sovrapporsi nel segnale osservato."),
         ("amplitude_gt_us", "Ampiezza teorica della singola SCR in microsiemens (µS)."),
-        ("Tempi in secondi", "driver_time_s = driver_sample / fs; onset_time_gt_s = onset_sample_gt / fs; peak_time_gt_s = peak_sample_gt / fs. fs è sampling_rate_hz, in Hz."),
+        ("Tempi in secondi", "driver_time_s = driver_sample / fs; peak_time_gt_s = peak_sample_gt / fs. fs è sampling_rate_hz, in Hz."),
         ("Conversioni", "I tempi sono valori numerici calcolati all'esportazione, con frequenza positiva. Nessuna formula Excel o caso non definito."),
-        ("ground_truth_peak_count / actual_scr_count", "Numero di eventi contato nella tabella GT / numero registrato nella generazione. I segnali senza SCR hanno conteggio 0."),
+        ("ground_truth_peak_count", "Numero di eventi contato nella tabella GT. I segnali senza SCR hanno conteggio 0."),
         ("seed / generation_index", "Seed per riprodurre il segnale / indice della generazione nello scenario."),
         ("duration_s / sample_count", "Durata del segnale in secondi / numero di campioni."),
         ("lambda_scr_s / lambda_art_s", "Intervallo medio fra impulsi SCR / artefatti, in secondi. lambda_art_s vuoto indica artefatti disabilitati."),

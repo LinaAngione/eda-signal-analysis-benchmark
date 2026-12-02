@@ -11,8 +11,9 @@ sys.path.insert(0, str(PROJECT_ROOT / "src"))
 from eda_benchmark.evaluation.matching_evaluation.LiuHaralick_event_matching import (  # noqa: E402
     LIU_HARALICK_STRATEGY,
     match_events_one_to_one,
-    tolerance_seconds_to_samples,
 )
+
+from eda_benchmark.evaluation.matching_evaluation.event_matching_common import tolerance_seconds_to_samples
 
 
 class EventMatchingTest(unittest.TestCase):

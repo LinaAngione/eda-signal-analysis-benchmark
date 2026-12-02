@@ -108,7 +108,7 @@ class RandomGenerationSeedsTest(unittest.TestCase):
             with open_database(path, read_only=True) as connection:
                 self.assertEqual(connection.execute("SELECT seed FROM generation").fetchone()[0], seed)
                 events.append(connection.execute(
-                    "SELECT event_number, driver_sample, onset_sample_gt, peak_sample_gt, amplitude_gt_us "
+                    "SELECT event_number, driver_sample, peak_sample_gt, amplitude_gt_us "
                     "FROM ground_truth_scr_event ORDER BY event_number"
                 ).fetchall())
             self.assertEqual(validate_dataset(path)["segnali"], 1)

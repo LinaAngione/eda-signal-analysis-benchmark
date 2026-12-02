@@ -114,10 +114,9 @@ Il precedente script dedicato alla CDA e il suo helper batch sono conservati
 in [`../../../../../archivio/2026-10-11-pulizia/ledalab-cda-batch/`](../../../../../archivio/2026-10-11-pulizia/ledalab-cda-batch/README.md).
 
 Per impostazione predefinita vengono creati in
-`outputs/tool_outputs/prototype/ledalab/single_signal/signal_0001/`:
+`outputs/tool_outputs/230_segnali_seed_casuali_position_matching/ledalab/single_signal/signal_0001/`:
 
-Con un diverso `--database`, `prototype` viene sostituito automaticamente dal
-nome della sua cartella. `--output-directory` resta disponibile per scegliere
+Con un diverso `--database`, la cartella degli output segue automaticamente il dataset. `--output-directory` resta disponibile per scegliere
 una destinazione esplicita.
 
 - `ledalab_input.txt`: input a due colonne per Ledalab;
