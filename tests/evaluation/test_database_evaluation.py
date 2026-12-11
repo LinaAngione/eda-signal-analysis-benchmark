@@ -189,10 +189,11 @@ class DatabaseEvaluationTest(unittest.TestCase):
         with patch("eda_benchmark.evaluation.tool_evaluation.export_execution_times_excel.report_directory",
                    return_value=self.database_path.parent):
             output = export_execution_times_excel(self.database_path)
-        self.assertEqual(output, self.database_path.parent / "execution_times" / "Tempi_esecuzione.xlsx")
+        self.assertEqual(output, self.database_path.parent / "Tempi_esecuzione.xlsx")
         self.assertEqual(self.database_path.read_bytes(), before)
         workbook = load_workbook(output, data_only=True)
         try:
+            self.assertEqual(workbook.sheetnames, ["Riepilogo", "Esecuzioni"])
             detail = list(workbook["Esecuzioni"].values)
             self.assertEqual(detail[0], (
                 "execution_id", "signal_id", "scenario_code", "tool_name",
@@ -407,10 +408,10 @@ class DatabaseEvaluationTest(unittest.TestCase):
             self.assertEqual(paths[0].parent, expected / "signal_0001")
             sibling = self.database_path.with_stem("eda_dataset_en_position_matching")
             self.assertEqual(matching_plots_directory(sibling), expected.with_name(expected.name + "_position_matching"))
-            renamed_database = root / "data/generated/230_segnali_seed_casuali/eda_dataset_230.sqlite3"
+            renamed_database = root / "data/generated/eda_dataset_230/eda_dataset_230.sqlite3"
             with patch("eda_benchmark.utils.paths.DEFAULT_DATABASE_PATH", renamed_database):
                 self.assertEqual(matching_plots_directory(renamed_database),
-                                 root / "outputs/matching/230_segnali_seed_casuali_position_matching")
+                                 root / "outputs/matching/eda_dataset_230")
             self.assertEqual(matching_plots_directory(root / "data/generated/prova_0_7s/db.sqlite3"), root / "outputs/matching/prova_0_7s")
         self.assertEqual(self.database_path.read_bytes(), original)
 
@@ -709,7 +710,8 @@ class DatabaseEvaluationTest(unittest.TestCase):
             paths = generate_excel_reports(self.database_path, output)
         self.assertEqual([p.name for p in paths], list(REPORT_FILES))
         figures = figures_root / "results/figures" / self.database_path.parent.name
-        self.assertEqual(len(list(figures.rglob("*.png"))), 17)
+        self.assertEqual(len(list(figures.rglob("*.png"))), 14)
+        self.assertEqual({p.name for p in figures.iterdir()}, {"heatmaps", "bland_altman", "violin"})
         self.assertFalse((output / "grafici").exists())
         self.assertEqual(self.database_path.read_bytes(), original)
         expected_images = {"Heatmap_EDA.xlsx": 6, "Tabelle_Bland_Altman.xlsx": 3,
@@ -719,13 +721,11 @@ class DatabaseEvaluationTest(unittest.TestCase):
             try:
                 if path.name == "Viste_database.xlsx":
                     self.assertEqual(len(workbook.worksheets), 2)
-                else:
-                    self.assertIn("Legenda formule", workbook.sheetnames)
-                    self.assertIn("PROVA_0_5S", workbook["Legenda formule"]["B3"].value)
+                self.assertNotIn("Legenda formule", workbook.sheetnames)
                 self.assertEqual(sum(len(s._images) for s in workbook), expected_images.get(path.name, 0))
                 if path.name == "Heatmap_EDA.xlsx":
                     self.assertEqual(workbook.sheetnames, ["F1", "Bias conteggi nativi", "MAE conteggi nativi",
-                                                         "RMSE conteggi nativi", "MAE tempi", "MAE ampiezze", "Legenda formule"])
+                                                         "RMSE conteggi nativi", "MAE tempi", "MAE ampiezze"])
                     # Due errori di conteggio pari a 2: RMSE per scenario = 2.
                     self.assertEqual(workbook["RMSE conteggi nativi"]["G2"].value, 2.)
                     self.assertEqual(workbook["RMSE conteggi nativi"]["D2"].value, 2)
@@ -776,7 +776,7 @@ class DatabaseEvaluationTest(unittest.TestCase):
         workbook = load_workbook(path)
         try:
             self.assertEqual(workbook.sheetnames, ["Rilevamento picchi", "Errore picchi",
-                                                   "Errore ampiezze", "Dati", "Legenda formule"])
+                                                   "Errore ampiezze", "Dati"])
             source = list(workbook["Dati"].values)
             fields = {name: i for i, name in enumerate(source[0])}
             self.assertEqual(len(source) - 1, len(expected))

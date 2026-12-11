@@ -1,4 +1,4 @@
-"""Esporta tempi dei tool e riepilogo in execution_times/Tempi_esecuzione.xlsx."""
+"""Esporta tempi dei tool e riepilogo in Tempi_esecuzione.xlsx nella cartella dei report."""
 
 from __future__ import annotations
 
@@ -53,7 +53,7 @@ def export_execution_times_excel(
     """Esporta i tempi gia' misurati, senza avviare tool o richiedere matching."""
     database_path = database_path.resolve()
     output_path = (output_path or report_directory(database_path) /
-                   "execution_times" / "Tempi_esecuzione.xlsx").resolve()
+                   "Tempi_esecuzione.xlsx").resolve()
     check_output(database_path, output_path, overwrite)
     rows = [dict(row) for row in load_execution_times(database_path)]
     if not rows:
@@ -103,22 +103,6 @@ def export_execution_times_excel(
         "tra loro o con quelli della sola elaborazione.",
         "EDA benchmark",
     )
-    legend = add_table(workbook, "Legenda formule", ("Campo", "Formula e interpretazione"), (
-        ("Fonte", str(database_path)),
-        ("Popolazione", "Una riga per esecuzione. Gruppi per configurazione e timing_scope, su tutti gli scenari. Ogni ripetizione ha lo stesso peso."),
-        ("Tempo t_i", "execution_time_ms registrato nel database, in millisecondi (ms). Non viene ricalcolato dalla differenza delle date."),
-        ("N esecuzioni", "Numero totale di esecuzioni nel gruppo, comprese fallite e in corso."),
-        ("N tempi validi completati", "n = numero di esecuzioni COMPLETED con tempo finito e non mancante. Gli zeri sono inclusi."),
-        ("Media (ms)", "m = somma(t_i) / n. Non definita per n = 0."),
-        ("Mediana (ms)", "Valore centrale dei tempi ordinati; per n pari, media dei due valori centrali. Non definita per n = 0."),
-        ("Minimo e massimo (ms)", "Minimo e massimo dei tempi validi completati nel gruppo. Non definiti per n = 0."),
-        ("DS campionaria (ms)", "sqrt(somma((t_i - m)^2) / (n - 1)). Divisore n - 1; non definita per n < 2."),
-        ("Valori non definiti", "Celle vuote; non sostituiti con zero. Le statistiche sono calcolate in Python al momento dell'esportazione."),
-        ("timing_scope", "Ambito dichiarato nel JSON collegato: signal_processing_only = sola elaborazione del segnale. Gli ambiti diversi sono riepilogati separatamente."),
-        ("non_disponibile", "JSON assente, illeggibile o senza timing_scope. L'ambito non viene dedotto: questi tempi possono non essere confrontabili tra loro o con la sola elaborazione."),
-    ))
-    legend.column_dimensions["A"].width = 32
-    legend.column_dimensions["B"].width = 110
     save_workbook(workbook, database_path, output_path, overwrite)
     return output_path
 

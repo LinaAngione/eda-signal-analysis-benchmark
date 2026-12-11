@@ -110,11 +110,9 @@ registrato senza perdere gli altri risultati. Il ricalcolo dei tempi con
 `--refresh-ledalab-timing` conserva eventi e abbinamenti quando coincidono.
 La modalita' batch mantiene un tempo di elaborazione separato per ogni segnale;
 il log MATLAB e il riepilogo del lotto sono conservati sotto `_batch_runs`.
-Il precedente script dedicato alla CDA e il suo helper batch sono conservati
-in [`../../../../../archivio/2026-10-11-pulizia/ledalab-cda-batch/`](../../../../../archivio/2026-10-11-pulizia/ledalab-cda-batch/README.md).
 
 Per impostazione predefinita vengono creati in
-`outputs/tool_outputs/230_segnali_seed_casuali_position_matching/ledalab/single_signal/signal_0001/`:
+`outputs/tool_outputs/eda_dataset_230/ledalab/single_signal/signal_0001/`:
 
 Con un diverso `--database`, la cartella degli output segue automaticamente il dataset. `--output-directory` resta disponibile per scegliere
 una destinazione esplicita.

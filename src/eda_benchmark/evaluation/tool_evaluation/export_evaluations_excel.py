@@ -49,7 +49,7 @@ FORMULA_LEGEND = (
 
 
 def report_directory(database_path: Path) -> Path:
-    return dataset_output_directory(database_path, "outputs", "reports") / "excel"
+    return dataset_output_directory(database_path, "outputs", "reports")
 
 
 def add_table(workbook: Workbook, name: str, columns, rows):

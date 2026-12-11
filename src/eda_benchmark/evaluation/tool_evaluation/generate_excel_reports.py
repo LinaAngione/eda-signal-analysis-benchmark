@@ -23,7 +23,7 @@ from eda_benchmark.data_management.function_db.function_db import (  # noqa: E40
     load_matched_event_pairs, load_performance_metrics, load_report_evaluation,
 )
 from eda_benchmark.evaluation.tool_evaluation.export_evaluations_excel import (  # noqa: E402
-    FORMULA_LEGEND, add_table, check_output, export_evaluations_excel,
+    add_table, check_output, export_evaluations_excel,
     report_directory, save_workbook,
 )
 from eda_benchmark.evaluation.tool_evaluation.plot_f1_heatmap import (  # noqa: E402
@@ -35,7 +35,6 @@ from eda_benchmark.evaluation.tool_evaluation.plot_bland_altman import (  # noqa
 )
 from eda_benchmark.evaluation.tool_evaluation.plot_heatmaps import create_comparison_heatmaps
 from eda_benchmark.evaluation.tool_evaluation.plot_violin import create_violin_plots
-from eda_benchmark.evaluation.tool_evaluation.plot_bland_altman_summary import create_bland_altman_summary
 from eda_benchmark.utils.paths import dataset_output_directory  # noqa: E402
 
 REPORT_FILES = (
@@ -115,20 +114,6 @@ def _read_heatmap_summary(path: Path):
                 else value for key, value in raw.items()
             ))
     return columns, rows
-
-
-def _add_legend(workbook, database_path, evaluation, labels):
-    legend = add_table(workbook, "Legenda formule", ("Campo", "Formula e interpretazione"), (
-        ("Fonte", str(database_path)),
-        ("Valutazione", f"{evaluation['name']}; finestra {evaluation['peak_tolerance_s']:g} s"),
-        *((f"Tool {identifier}", label) for identifier, label in labels.items()),
-        *FORMULA_LEGEND,
-    ))
-    legend.column_dimensions["A"].width = 30
-    legend.column_dimensions["B"].width = 110
-    for row in legend.iter_rows(min_row=2):
-        legend.row_dimensions[row[0].row].height = 60
-        row[1].alignment = Alignment(wrap_text=True, vertical="center")
 
 
 def generate_peak_amplitude_report(database_path: Path, output_directory: Path | None = None,
@@ -235,7 +220,6 @@ def generate_peak_amplitude_report(database_path: Path, output_directory: Path |
     add_table(workbook, "Dati", columns, (
         (f"{r['signal_id']}_{r['tool_configuration_id']}", *r.values()) for r in rows
     ))
-    _add_legend(workbook, database_path, evaluation, {c: f"{labels[c]} (config. {c})" for c in tools})
     save_workbook(workbook, database_path, path, overwrite)
     print(f"Creato: {path}", flush=True)
     return path
@@ -266,7 +250,6 @@ def generate_excel_reports(database_path: Path, output_directory: Path | None = 
         for title, columns, data in tables:
             sheet = add_table(workbook, title, columns, data)
             _add_images(sheet, (pictures or {}).get(title, []))
-        _add_legend(workbook, database_path, evaluation, labels)
         path = output_directory / filename
         save_workbook(workbook, database_path, path, overwrite)
         print(f"Creato: {path}", flush=True)
@@ -326,7 +309,6 @@ def generate_excel_reports(database_path: Path, output_directory: Path | None = 
         ("Scenari", *_summary_table(rows, labels, by_scenario=True)),
     ])
     create_violin_plots(database_path, figures / "violin", name)
-    create_bland_altman_summary(database_path, figures / "bland_altman_summary", name)
     export_evaluations_excel(database_path, paths[-1], overwrite=overwrite)
     print(f"Creato: {paths[-1]}", flush=True)
     return paths

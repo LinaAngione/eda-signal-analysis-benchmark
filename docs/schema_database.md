@@ -1,6 +1,6 @@
 # Schema del database EDA
 
-Il database predefinito è `data/generated/230_segnali_seed_casuali/eda_dataset_230.sqlite3`:
+Il database predefinito è `data/generated/eda_dataset_230/eda_dataset_230.sqlite3`:
 230 segnali, 2.593 eventi ground truth, 690 esecuzioni e valutazioni.
 Lo schema è definito in `data_management/dataset/init_database.py` e
 `data_management/benchmark/init_tool_database.py`. Gli schemi storici e le

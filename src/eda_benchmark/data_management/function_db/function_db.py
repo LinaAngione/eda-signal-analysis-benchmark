@@ -20,7 +20,7 @@ from typing import Any
 
 PROJECT_ROOT = Path(__file__).resolve().parents[4]
 DEFAULT_DATABASE_PATH = (
-    PROJECT_ROOT / "data" / "generated" / "230_segnali_seed_casuali"
+    PROJECT_ROOT / "data" / "generated" / "eda_dataset_230"
     / "eda_dataset_230.sqlite3"
 )
 GroundTruthEvent = tuple[int, int, float]

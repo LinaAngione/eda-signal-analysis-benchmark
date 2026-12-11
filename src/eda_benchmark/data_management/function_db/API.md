@@ -8,7 +8,7 @@ oggetti Python: percorsi `Path`, liste, tuple e dataclass.
 
 - `database_path: Path`: percorso del database SQLite. È un parametro obbligatorio
   nelle funzioni che accedono al database. Si può passare `DEFAULT_DATABASE_PATH`,
-  che identifica `data/generated/230_segnali_seed_casuali/eda_dataset_230.sqlite3` nel progetto.
+  che identifica `data/generated/eda_dataset_230/eda_dataset_230.sqlite3` nel progetto.
 - Gli identificativi sono quelli salvati nelle rispettive tabelle; i campioni
   del segnale sono indicizzati da zero.
 - Frequenze in Hz, tempi dei picchi e tolleranze in secondi, tempi di elaborazione
@@ -118,8 +118,7 @@ if metadata is not None:
   del driver e del picco, e ampiezza teorica in microsiemens.
 - **Errori:** `ValueError` se il controllo delle chiavi esterne rileva violazioni.
   Se non esistono segnali completati, restituisce due liste vuote.
-- **Uso:** riepilogo Excel GT, statistiche descrittive e grafici del dataset, separati dalle metriche
-  di valutazione dei tool.
+- **Uso:** riepilogo Excel della ground truth, separato dalle metriche di valutazione dei tool.
 
 ### `load_configurations(database_path, requested_tool_codes)`
 
@@ -612,7 +611,7 @@ from eda_benchmark.data_management.function_db.function_db import (
     fail_execution,
 )
 
-output_path = Path("outputs/tool_outputs/230_segnali_seed_casuali_position_matching/esempio/result.json")
+output_path = Path("outputs/tool_outputs/eda_dataset_230/esempio/result.json")
 execution_id, should_run = begin_execution(
     database_path, signal_id, configuration_id, output_path,
 )

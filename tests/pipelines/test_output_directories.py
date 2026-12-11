@@ -22,9 +22,11 @@ class OutputDirectoriesTest(unittest.TestCase):
             (ledalab, "run_single_signal", "--output-directory", "output_directory", Path("ledalab/single_signal/signal_0001")),
             (neurokit2, "run_single_signal", "--output-directory", "output_directory", Path("neurokit2/single_signal/signal_0001")),
         ):
-            for dataset, custom in (("prototype", False), ("prova_0_7s", False), ("prova_0_7s", True)):
+            for dataset, custom in (("prototype", False), ("prova_0_7s", False), ("prova_0_7s", True),
+                                    ("eda_dataset_230", False), ("eda_dataset_230", True)):
                 with self.subTest(module=module.__name__, dataset=dataset, custom=custom):
-                    database = Path("data/generated") / dataset / "eda_dataset.sqlite3"
+                    database = (run_tool_benchmark.DEFAULT_DATABASE_PATH if dataset == "eda_dataset_230"
+                                else Path("data/generated") / dataset / "eda_dataset.sqlite3")
                     argv = ["script", "--database", str(database)]
                     if custom:
                         argv += [flag, "cartella_scelta"]

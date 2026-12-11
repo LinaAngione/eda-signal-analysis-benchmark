@@ -9,7 +9,7 @@ Benchmark della tesi per confrontare NeuroKit2 e Ledalab su segnali EDA sintetic
 - Seed casuale a 32 bit salvato per ogni generazione; **2.593 SCR ground truth** nel dataset della tesi.
 - Metodi: **NeuroKit2 0.2.13**, **Ledalab 3.4.9 TTP e CDA**.
 - Matching Liu–Haralick uno a uno con tolleranza inclusiva di **±0,5 s** (16 campioni).
-- Database: `data/generated/230_segnali_seed_casuali/eda_dataset_230.sqlite3`.
+- Database: `data/generated/eda_dataset_230/eda_dataset_230.sqlite3`.
 
 I conteggi nativi dei tool sono distinti dagli eventi usati nel matching. Precision, recall e F1 usano le associazioni; gli errori temporali e di ampiezza usano le coppie abbinate, con ampiezza disponibile per il secondo confronto. Le definizioni native delle ampiezze restano distinte. Le metriche per segnale sono calcolate nelle viste SQLite; i riepiloghi escludono i valori non definiti.
 
@@ -34,10 +34,11 @@ Tutti i comandi seguenti usano automaticamente il database definitivo. La genera
 .venv\Scripts\python -m eda_benchmark.data_management.benchmark.validate_tool_database
 .venv\Scripts\python -m eda_benchmark.evaluation.tool_evaluation.generate_excel_reports
 .venv\Scripts\python -m eda_benchmark.evaluation.tool_evaluation.export_execution_times_excel
-.venv\Scripts\python -m eda_benchmark.data_management.dataset.plot_dataset_distributions
 ```
 
-I report Excel sono in `outputs/reports/230_segnali_seed_casuali_position_matching/excel/`; le figure in `results/figures/230_segnali_seed_casuali_position_matching/`. Sono inclusi sei heatmap con CSV, violin a sei pannelli, Bland–Altman complessivi e per scenario e distribuzioni della ground truth. Per sostituire Excel già esistenti usare `--overwrite`.
+I report Excel sono in `outputs/reports/eda_dataset_230/`; le figure in `results/figures/eda_dataset_230/`. Sono inclusi sei heatmap con CSV, violin a sei pannelli, Bland–Altman. Per sostituire Excel già esistenti usare `--overwrite`.
+
+Gli output definitivi dei tool sono in `outputs/tool_outputs/eda_dataset_230/`, nelle sottocartelle `ledalab/` e `neurokit2/`.
 
 ## Nuovi esperimenti
 
@@ -49,12 +50,10 @@ La generazione riprende solo i segnali mancanti e conserva i seed registrati. Il
 
 ## Struttura e verifiche
 
-`src/eda_benchmark/`: generazione e database (`data_management`), adapter dei tool (`pipelines`), matching e report (`evaluation`), percorsi (`utils`). Schema e convenzioni dei dati: [docs/database_english_schema.md](docs/database_english_schema.md).
+`src/eda_benchmark/`: generazione e database (`data_management`), adapter dei tool (`pipelines`), matching e report (`evaluation`), percorsi (`utils`). Schema e convenzioni dei dati: [docs/schema_database.md](docs/schema_database.md).
 
 Le verifiche automatiche sono in `tests/`:
 
 ```powershell
 .venv\Scripts\python -m unittest discover -s tests -v
 ```
-
-Dati, output, strumenti esterni e `old/` restano locali e sono esclusi da Git. `old/` conserva esperimenti precedenti, script temporanei sostituiti e versioni anteriori alla pulizia; il manifest permette di risalire ai percorsi originali.

@@ -267,31 +267,9 @@ def save_ground_truth_excel(database_path: Path) -> Path:
     sheet.append(columns)
     for signal in signals:
         sheet.append([signal[key] for key in columns])
-    sheet = workbook.create_sheet("Legenda formule")
-    for row in [
-        ("Campo", "Significato / formula / unità"),
-        ("Fonte", f"{database_path.name}: ground_truth_scr_event, eda_signal, generation e edart_configuration."),
-        ("Popolazione", f"{len(events)} eventi SCR GT e {len(signals)} segnali con generazione COMPLETED. Una riga per evento, nessuna aggregazione."),
-        ("Identificativi", "ground_truth_event_id identifica la SCR; signal_id il segnale; generation_id la generazione; edart_configuration_id lo scenario."),
-        ("scenario_code / description", "Codice e descrizione dello scenario EDArt."),
-        ("event_number", "Numero progressivo della SCR nel segnale, a partire da 1."),
-        ("driver_sample", "Campione dell'impulso SMNA che genera la SCR. Gli indici dei campioni partono da 0."),
-        ("peak_sample_gt", "Campione del massimo teorico della singola risposta. SCR vicine possono sovrapporsi nel segnale osservato."),
-        ("amplitude_gt_us", "Ampiezza teorica della singola SCR in microsiemens (µS)."),
-        ("Tempi in secondi", "driver_time_s = driver_sample / fs; peak_time_gt_s = peak_sample_gt / fs. fs è sampling_rate_hz, in Hz."),
-        ("Conversioni", "I tempi sono valori numerici calcolati all'esportazione, con frequenza positiva. Nessuna formula Excel o caso non definito."),
-        ("ground_truth_peak_count", "Numero di eventi contato nella tabella GT. I segnali senza SCR hanno conteggio 0."),
-        ("seed / generation_index", "Seed per riprodurre il segnale / indice della generazione nello scenario."),
-        ("duration_s / sample_count", "Durata del segnale in secondi / numero di campioni."),
-        ("lambda_scr_s / lambda_art_s", "Intervallo medio fra impulsi SCR / artefatti, in secondi. lambda_art_s vuoto indica artefatti disabilitati."),
-        ("actual_artifact_count", "Numero effettivo di artefatti nella generazione."),
-        ("target_snr_db / effective_snr_db", "SNR impostato / misurato, in decibel. Cella vuota quando il rumore è assente."),
-        ("Precisione", "I valori originali sono conservati; il formato visualizzato non arrotonda i dati memorizzati."),
-    ]:
-        sheet.append(row)
     for sheet in workbook:
         sheet.sheet_view.showGridLines = False
-        sheet.freeze_panes = "C2" if sheet.title != "Legenda formule" else "A2"
+        sheet.freeze_panes = "C2"
         sheet.auto_filter.ref = sheet.dimensions
         for column in sheet.columns:
             header = column[0].value
@@ -305,10 +283,6 @@ def save_ground_truth_excel(database_path: Path) -> Path:
             column[0].font = Font(name="Arial", size=10, bold=True, color="FFFFFF")
             column[0].fill = PatternFill("solid", fgColor="23436B")
         sheet.row_dimensions[1].height = 40
-    legend = workbook["Legenda formule"]
-    legend.column_dimensions["B"].width = 105
-    for index in range(2, legend.max_row + 1):
-        legend.row_dimensions[index].height = 35
     output = database_path.parent / "Ground_Truth_SCR.xlsx"
     if output.resolve() == database_path.resolve():
         raise ValueError("L'Excel di output non può coincidere con il database.")

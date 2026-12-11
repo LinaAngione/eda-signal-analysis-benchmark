@@ -51,7 +51,7 @@ class GroundTruthExcelTest(unittest.TestCase):
     def test_exports_exact_events_and_times_keeps_zero_signals_and_nulls(self):
         before = self.database.read_bytes()
         workbook = self.read_excel(generator.save_ground_truth_excel(self.database))
-        self.assertEqual(workbook.sheetnames, ["Eventi SCR GT", "Segnali", "Legenda formule"])
+        self.assertEqual(workbook.sheetnames, ["Eventi SCR GT", "Segnali"])
         events, signals = workbook.worksheets[:2]
         self.assertEqual((events.max_row, signals.max_row), (3, 3))
         self.assertEqual([cell.value for cell in events[2]][:6], [1, 2, "SCN_TEST", 1, 100, 132])

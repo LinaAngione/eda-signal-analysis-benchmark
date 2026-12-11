@@ -24,7 +24,7 @@ Dal root del progetto:
 ```
 
 Gli output vengono salvati in
-`outputs/tool_outputs/230_segnali_seed_casuali_position_matching/neurokit2/single_signal/signal_0001/`:
+`outputs/tool_outputs/eda_dataset_230/neurokit2/single_signal/signal_0001/`:
 
 Con un diverso `--database`, la cartella degli output segue automaticamente il dataset. `--output-directory` resta disponibile per scegliere
 una destinazione esplicita.

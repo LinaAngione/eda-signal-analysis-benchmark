@@ -1,7 +1,7 @@
 # Risultati
 
-Figure dell'esperimento predefinito in `figures/230_segnali_seed_casuali_position_matching/`:
-`heatmaps/`, `violin/`, `bland_altman/`, `bland_altman_summary/` e `distribuzioni_ground_truth/`.
+Figure dell'esperimento predefinito in `figures/eda_dataset_230/`:
+`heatmaps/`, `violin/` e `bland_altman/`.
 
-I report Excel sono in `../outputs/reports/230_segnali_seed_casuali_position_matching/excel/`.
+I report Excel sono in `../outputs/reports/eda_dataset_230/`.
 I file generati sono locali ed esclusi da Git; i comandi sono nel README principale.
