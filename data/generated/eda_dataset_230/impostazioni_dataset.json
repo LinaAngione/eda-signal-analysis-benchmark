@@ -1,0 +1,117 @@
+{
+  "nome": "230_segnali_seed_casuali",
+  "totale_segnali": 230,
+  "metodo_seed": "secrets.randbits(32), seed distinti nel database e salvati in generazione.seed",
+  "configurazioni": [
+    {
+      "id_config_edart": 1,
+      "codice_scenario": "SCN_001_PULITO",
+      "descrizione": "Segnale pulito",
+      "numero_segnali_previsti": 30,
+      "lambda_scr_s": 10.0,
+      "lambda_art_s": null,
+      "snr_target_db": null,
+      "durata_s": 120.0,
+      "frequenza_campionamento_hz": 32.0
+    },
+    {
+      "id_config_edart": 2,
+      "codice_scenario": "SCN_002_POCHI_SCR",
+      "descrizione": "Poche SCR",
+      "numero_segnali_previsti": 30,
+      "lambda_scr_s": 20.0,
+      "lambda_art_s": null,
+      "snr_target_db": null,
+      "durata_s": 120.0,
+      "frequenza_campionamento_hz": 32.0
+    },
+    {
+      "id_config_edart": 3,
+      "codice_scenario": "SCN_003_MOLTI_SCR",
+      "descrizione": "Molte SCR",
+      "numero_segnali_previsti": 30,
+      "lambda_scr_s": 6.0,
+      "lambda_art_s": null,
+      "snr_target_db": null,
+      "durata_s": 120.0,
+      "frequenza_campionamento_hz": 32.0
+    },
+    {
+      "id_config_edart": 4,
+      "codice_scenario": "SCN_004_RUMORE_BASSO",
+      "descrizione": "Rumore basso",
+      "numero_segnali_previsti": 20,
+      "lambda_scr_s": 10.0,
+      "lambda_art_s": null,
+      "snr_target_db": 30.0,
+      "durata_s": 120.0,
+      "frequenza_campionamento_hz": 32.0
+    },
+    {
+      "id_config_edart": 5,
+      "codice_scenario": "SCN_005_RUMORE_ALTO",
+      "descrizione": "Rumore alto",
+      "numero_segnali_previsti": 20,
+      "lambda_scr_s": 10.0,
+      "lambda_art_s": null,
+      "snr_target_db": 10.0,
+      "durata_s": 120.0,
+      "frequenza_campionamento_hz": 32.0
+    },
+    {
+      "id_config_edart": 6,
+      "codice_scenario": "SCN_006_BASSA_DENSITA_ARTEFATTI",
+      "descrizione": "Bassa densita' di artefatti",
+      "numero_segnali_previsti": 20,
+      "lambda_scr_s": 10.0,
+      "lambda_art_s": 120.0,
+      "snr_target_db": null,
+      "durata_s": 120.0,
+      "frequenza_campionamento_hz": 32.0
+    },
+    {
+      "id_config_edart": 7,
+      "codice_scenario": "SCN_007_ALTA_DENSITA_ARTEFATTI",
+      "descrizione": "Alta densita' di artefatti",
+      "numero_segnali_previsti": 20,
+      "lambda_scr_s": 10.0,
+      "lambda_art_s": 20.0,
+      "snr_target_db": null,
+      "durata_s": 120.0,
+      "frequenza_campionamento_hz": 32.0
+    },
+    {
+      "id_config_edart": 8,
+      "codice_scenario": "SCN_008_CONTAMINAZIONE_LIEVE_COMBINATA",
+      "descrizione": "Contaminazione lieve combinata",
+      "numero_segnali_previsti": 20,
+      "lambda_scr_s": 10.0,
+      "lambda_art_s": 120.0,
+      "snr_target_db": 30.0,
+      "durata_s": 120.0,
+      "frequenza_campionamento_hz": 32.0
+    },
+    {
+      "id_config_edart": 9,
+      "codice_scenario": "SCN_009_POCHI_SCR_CONTAMINAZIONE_ALTA",
+      "descrizione": "Poche SCR, contaminazione alta",
+      "numero_segnali_previsti": 20,
+      "lambda_scr_s": 20.0,
+      "lambda_art_s": 20.0,
+      "snr_target_db": 10.0,
+      "durata_s": 120.0,
+      "frequenza_campionamento_hz": 32.0
+    },
+    {
+      "id_config_edart": 10,
+      "codice_scenario": "SCN_010_MOLTI_SCR_CONTAMINAZIONE_ALTA",
+      "descrizione": "Molte SCR, contaminazione alta",
+      "numero_segnali_previsti": 20,
+      "lambda_scr_s": 6.0,
+      "lambda_art_s": 20.0,
+      "snr_target_db": 10.0,
+      "durata_s": 120.0,
+      "frequenza_campionamento_hz": 32.0
+    }
+  ]
+}

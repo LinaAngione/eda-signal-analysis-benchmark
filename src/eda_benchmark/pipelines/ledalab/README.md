@@ -63,11 +63,9 @@ Per impostazione predefinita, la pipeline cerca `Ledalab.m` in
 `external/ledalab-349/ledalab-349/`. Per un'installazione diversa usare
 `--ledalab-directory` indicando la cartella che contiene `Ledalab.m`.
 
-Dal 5 ottobre 2026 tutte le 100 esecuzioni TTP e tutte le 100 CDA nel database
-registrano il tempo della sola elaborazione. L'ultimo aggiornamento riguarda
-TTP sul segnale 41: 3.9271 ms, con picchi e ampiezze identici a quelli gia'
-valutati. I risultati storici che comprendevano l'avvio di MATLAB restano
-conservati nei loro file originali.
+Nel dataset definitivo sono presenti 230 esecuzioni TTP e 230 CDA.
+L'ambito di misura dei tempi è dichiarato in `tool.pipeline.timing_scope`
+nei `result.json` inclusi nel repository.
 
 Per ricalcolare i tempi Ledalab di un segnale dal root del progetto eseguire:
 

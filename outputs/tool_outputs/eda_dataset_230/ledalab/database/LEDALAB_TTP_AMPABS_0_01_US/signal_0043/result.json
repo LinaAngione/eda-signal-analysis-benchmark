@@ -1,0 +1,56 @@
+{
+  "signal": {
+    "id": 43,
+    "scenario_code": "SCN_002_POCHI_SCR",
+    "sampling_rate_hz": 32.0
+  },
+  "tool": {
+    "name": "Ledalab",
+    "version": "V3.4.9",
+    "execution_time_ms": 0.8869,
+    "pipeline": {
+      "algorithm": "TTP",
+      "amplitude_min_us": 0.01,
+      "timing_scope": "signal_processing_only",
+      "batch_log": "C:\\Users\\linaa\\Desktop\\Uni\\Tesi\\EDA\\eda-signal-analysis-benchmark\\outputs\\tool_outputs\\230_segnali_seed_casuali\\ledalab\\database\\LEDALAB_TTP_AMPABS_0_01_US\\_batch_runs\\fcabf0f4eeae49f1a1d18c2783b822ec\\matlab_ledalab.log"
+    }
+  },
+  "matching": {
+    "performed": false,
+    "reason": "Il matching non viene eseguito in questo file; per le esecuzioni del benchmark viene calcolato separatamente nel database."
+  },
+  "ground_truth": [
+    {
+      "event_number": 1,
+      "peak_sample": 1639,
+      "peak_time_s": 51.21875,
+      "amplitude_us": 1.0702545298253923
+    },
+    {
+      "event_number": 2,
+      "peak_sample": 2823,
+      "peak_time_s": 88.21875,
+      "amplitude_us": 0.19271779672140948
+    },
+    {
+      "event_number": 3,
+      "peak_sample": 3239,
+      "peak_time_s": 101.21875,
+      "amplitude_us": 0.2840594900171792
+    }
+  ],
+  "detections": [
+    {
+      "event_number": 1,
+      "peak_sample": 1644,
+      "peak_time_s": 51.375,
+      "amplitude_us": 1.2894813891003
+    },
+    {
+      "event_number": 2,
+      "peak_sample": 3497,
+      "peak_time_s": 109.28125,
+      "amplitude_us": 4.85852547004493
+    }
+  ]
+}

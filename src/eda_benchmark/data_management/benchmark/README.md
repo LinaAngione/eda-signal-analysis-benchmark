@@ -5,8 +5,8 @@ le configurazioni dei tool e della valutazione e verificano i risultati.
 La preparazione degli scenari EDArt, dei segnali sintetici e della ground
 truth si trova nella cartella `../dataset/`.
 
-Questa cartella contiene il database definitivo dei 230
-segnali sintetici.
+Il database definitivo dei 230 segnali sintetici è incluso nel repository in
+`data/generated/eda_dataset_230/eda_dataset_230.sqlite3`, rispetto al root del progetto.
 
 ## Ambito attuale
 

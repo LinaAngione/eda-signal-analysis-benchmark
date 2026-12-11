@@ -1,0 +1,158 @@
+{
+  "signal": {
+    "id": 195,
+    "scenario_code": "SCN_009_POCHI_SCR_CONTAMINAZIONE_ALTA",
+    "sampling_rate_hz": 32.0
+  },
+  "tool": {
+    "name": "NeuroKit2",
+    "version": "0.2.13",
+    "execution_time_ms": 32.07359998486936,
+    "pipeline": {
+      "cleaning_method": "neurokit",
+      "phasic_method": "highpass",
+      "phasic_cutoff_hz": 0.05,
+      "peaks_method": "neurokit",
+      "amplitude_min_relative": 0.1,
+      "missing_amplitude_policy": "retain_peak_for_matching",
+      "timing_scope": "signal_processing_only",
+      "cleaning_filter_defaults": {
+        "cutoff_hz": 3.0,
+        "order": 4,
+        "source": "neurokit2_default"
+      },
+      "phasic_filter_defaults": {
+        "order": 2,
+        "source": "neurokit2_default"
+      },
+      "native_count_field": "SCR_Peaks_N",
+      "native_count_window": "full_signal",
+      "original_result": "old/2026-12-02/neurokit2_precedente/database/NK2_NEUROKIT_HIGHPASS_PEAKS_AMPREL_0_1/signal_0195/result.json",
+      "timing_source": "historical tool execution"
+    }
+  },
+  "matching": {
+    "performed": false,
+    "reason": "Il matching non viene eseguito in questo file; per le esecuzioni del benchmark viene calcolato separatamente nel database."
+  },
+  "ground_truth": [
+    {
+      "event_number": 1,
+      "peak_sample": 135,
+      "peak_time_s": 4.21875,
+      "amplitude_us": 0.24424516186032105
+    },
+    {
+      "event_number": 2,
+      "peak_sample": 871,
+      "peak_time_s": 27.21875,
+      "amplitude_us": 0.23685607102254852
+    },
+    {
+      "event_number": 3,
+      "peak_sample": 935,
+      "peak_time_s": 29.21875,
+      "amplitude_us": 0.122262692985138
+    },
+    {
+      "event_number": 4,
+      "peak_sample": 1223,
+      "peak_time_s": 38.21875,
+      "amplitude_us": 0.7935834922798211
+    },
+    {
+      "event_number": 5,
+      "peak_sample": 1479,
+      "peak_time_s": 46.21875,
+      "amplitude_us": 0.2907587689797526
+    },
+    {
+      "event_number": 6,
+      "peak_sample": 3463,
+      "peak_time_s": 108.21875,
+      "amplitude_us": 0.38862675047368916
+    },
+    {
+      "event_number": 7,
+      "peak_sample": 3623,
+      "peak_time_s": 113.21875,
+      "amplitude_us": 0.7896885028887429
+    }
+  ],
+  "detections": [
+    {
+      "event_number": 1,
+      "peak_sample": 129,
+      "peak_time_s": 4.03125,
+      "amplitude_us": 0.06177458253114415
+    },
+    {
+      "event_number": 2,
+      "peak_sample": 296,
+      "peak_time_s": 9.25,
+      "amplitude_us": 0.1993491639379286
+    },
+    {
+      "event_number": 3,
+      "peak_sample": 593,
+      "peak_time_s": 18.53125,
+      "amplitude_us": 0.07783479621800707
+    },
+    {
+      "event_number": 4,
+      "peak_sample": 860,
+      "peak_time_s": 26.875,
+      "amplitude_us": 0.1567182587909908
+    },
+    {
+      "event_number": 5,
+      "peak_sample": 1012,
+      "peak_time_s": 31.625,
+      "amplitude_us": 1.4703961921698192
+    },
+    {
+      "event_number": 6,
+      "peak_sample": 1223,
+      "peak_time_s": 38.21875,
+      "amplitude_us": 0.04744934280932464
+    },
+    {
+      "event_number": 7,
+      "peak_sample": 1499,
+      "peak_time_s": 46.84375,
+      "amplitude_us": 0.05787080521474519
+    },
+    {
+      "event_number": 8,
+      "peak_sample": 3021,
+      "peak_time_s": 94.40625,
+      "amplitude_us": 0.0948107773423051
+    },
+    {
+      "event_number": 9,
+      "peak_sample": 3153,
+      "peak_time_s": 98.53125,
+      "amplitude_us": 0.04490689694009756
+    },
+    {
+      "event_number": 10,
+      "peak_sample": 3456,
+      "peak_time_s": 108.0,
+      "amplitude_us": 0.08632982860522867
+    },
+    {
+      "event_number": 11,
+      "peak_sample": 3615,
+      "peak_time_s": 112.96875,
+      "amplitude_us": 0.7396745872396593
+    }
+  ],
+  "native_scr_count": 11,
+  "peak_counts": {
+    "native_scr_count": 11,
+    "scr_peaks_count": 11,
+    "detections_count": 11,
+    "missing_amplitude_count": 0,
+    "excluded_peak_count": 0
+  }
+}

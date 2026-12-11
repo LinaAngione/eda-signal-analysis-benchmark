@@ -35,8 +35,24 @@ data/generated/**
 data/processed/**
 results/**
 !results/README.md
-outputs/tool_outputs/prototype/**
 outputs/**
+
+# Final thesis dataset (other experiments and backups remain local)
+!data/generated/eda_dataset_230/
+!data/generated/eda_dataset_230/README.md
+!data/generated/eda_dataset_230/impostazioni_dataset.json
+!data/generated/eda_dataset_230/eda_dataset_230.sqlite3
+!data/generated/eda_dataset_230/Ground_Truth_SCR.xlsx
+!data/generated/eda_dataset_230/signals/
+!data/generated/eda_dataset_230/signals/*.npz
+!data/generated/eda_dataset_230/plots/
+!data/generated/eda_dataset_230/plots/*.png
+
+# Original tool results referenced by the final database
+!outputs/tool_outputs/
+!outputs/tool_outputs/eda_dataset_230/
+!outputs/tool_outputs/eda_dataset_230/**/
+!outputs/tool_outputs/eda_dataset_230/**/result.json
 
 # Third-party tools downloaded locally
 external/*

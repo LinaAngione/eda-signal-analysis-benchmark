@@ -1,0 +1,164 @@
+{
+  "signal": {
+    "id": 1,
+    "scenario_code": "SCN_001_PULITO",
+    "sampling_rate_hz": 32.0
+  },
+  "tool": {
+    "name": "Ledalab",
+    "version": "V3.4.9",
+    "execution_time_ms": 3.3257,
+    "pipeline": {
+      "algorithm": "TTP",
+      "amplitude_min_us": 0.01,
+      "timing_scope": "signal_processing_only",
+      "batch_log": "C:\\Users\\linaa\\Desktop\\Uni\\Tesi\\EDA\\eda-signal-analysis-benchmark\\outputs\\tool_outputs\\230_segnali_seed_casuali\\ledalab\\database\\LEDALAB_TTP_AMPABS_0_01_US\\_batch_runs\\fcabf0f4eeae49f1a1d18c2783b822ec\\matlab_ledalab.log"
+    }
+  },
+  "matching": {
+    "performed": false,
+    "reason": "Il matching non viene eseguito in questo file; per le esecuzioni del benchmark viene calcolato separatamente nel database."
+  },
+  "ground_truth": [
+    {
+      "event_number": 1,
+      "peak_sample": 1166,
+      "peak_time_s": 36.4375,
+      "amplitude_us": 0.1346858297748136
+    },
+    {
+      "event_number": 2,
+      "peak_sample": 1390,
+      "peak_time_s": 43.4375,
+      "amplitude_us": 0.46549649472048465
+    },
+    {
+      "event_number": 3,
+      "peak_sample": 1486,
+      "peak_time_s": 46.4375,
+      "amplitude_us": 0.4742037287233326
+    },
+    {
+      "event_number": 4,
+      "peak_sample": 2190,
+      "peak_time_s": 68.4375,
+      "amplitude_us": 0.41365665133958274
+    },
+    {
+      "event_number": 5,
+      "peak_sample": 2222,
+      "peak_time_s": 69.4375,
+      "amplitude_us": 0.31464291650492143
+    },
+    {
+      "event_number": 6,
+      "peak_sample": 2254,
+      "peak_time_s": 70.4375,
+      "amplitude_us": 0.3109377431059306
+    },
+    {
+      "event_number": 7,
+      "peak_sample": 2318,
+      "peak_time_s": 72.4375,
+      "amplitude_us": 0.6293873001568414
+    },
+    {
+      "event_number": 8,
+      "peak_sample": 2446,
+      "peak_time_s": 76.4375,
+      "amplitude_us": 0.2523965351296583
+    },
+    {
+      "event_number": 9,
+      "peak_sample": 2606,
+      "peak_time_s": 81.4375,
+      "amplitude_us": 0.7203569028173197
+    },
+    {
+      "event_number": 10,
+      "peak_sample": 3214,
+      "peak_time_s": 100.4375,
+      "amplitude_us": 0.4156364170480831
+    },
+    {
+      "event_number": 11,
+      "peak_sample": 3278,
+      "peak_time_s": 102.4375,
+      "amplitude_us": 0.33546711659391054
+    },
+    {
+      "event_number": 12,
+      "peak_sample": 3790,
+      "peak_time_s": 118.4375,
+      "amplitude_us": 0.30292198260403796
+    },
+    {
+      "event_number": 13,
+      "peak_sample": 3822,
+      "peak_time_s": 119.4375,
+      "amplitude_us": 0.27480012101037876
+    }
+  ],
+  "detections": [
+    {
+      "event_number": 1,
+      "peak_sample": 1500,
+      "peak_time_s": 46.875,
+      "amplitude_us": 2.47311369708702
+    },
+    {
+      "event_number": 2,
+      "peak_sample": 2204,
+      "peak_time_s": 68.875,
+      "amplitude_us": 0.578776461971197
+    },
+    {
+      "event_number": 3,
+      "peak_sample": 2230,
+      "peak_time_s": 69.6875,
+      "amplitude_us": 0.171119703078279
+    },
+    {
+      "event_number": 4,
+      "peak_sample": 2297,
+      "peak_time_s": 71.78125,
+      "amplitude_us": 0.329441900701356
+    },
+    {
+      "event_number": 5,
+      "peak_sample": 2408,
+      "peak_time_s": 75.25,
+      "amplitude_us": 0.0165116331957051
+    },
+    {
+      "event_number": 6,
+      "peak_sample": 2588,
+      "peak_time_s": 80.875,
+      "amplitude_us": 0.412331054964348
+    },
+    {
+      "event_number": 7,
+      "peak_sample": 3228,
+      "peak_time_s": 100.875,
+      "amplitude_us": 2.29925630855521
+    },
+    {
+      "event_number": 8,
+      "peak_sample": 3264,
+      "peak_time_s": 102.0,
+      "amplitude_us": 0.264622639086177
+    },
+    {
+      "event_number": 9,
+      "peak_sample": 3758,
+      "peak_time_s": 117.4375,
+      "amplitude_us": 0.0615961520931929
+    },
+    {
+      "event_number": 10,
+      "peak_sample": 3791,
+      "peak_time_s": 118.46875,
+      "amplitude_us": 0.0779765630541753
+    }
+  ]
+}
