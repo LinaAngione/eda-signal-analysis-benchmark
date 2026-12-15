@@ -15,7 +15,7 @@ I conteggi nativi dei tool sono distinti dagli eventi usati nel matching. Precis
 
 ## Ambiente
 
-Ambiente dell'esperimento: Windows, **Python 3.14.2** e **MATLAB R2026a**. Per validare il dataset e generare i report dai risultati salvati basta Python con le dipendenze indicate.
+Ambiente dell'esperimento: Windows, **Python 3.14.2** e **MATLAB R2026a**.
 
 Per scaricare il progetto con il dataset definitivo:
 
@@ -32,7 +32,7 @@ python -m venv .venv
 $env:PYTHONPATH = "src"
 ```
 
-Le dipendenze principali sono fissate alle versioni dell'esperimento. EDArt serve per generare nuovi segnali; MATLAB e Ledalab servono per eseguire le pipeline Ledalab. Installazione e percorsi attesi sono descritti in [external/README.md](external/README.md). MATLAB deve essere disponibile come `matlab`, oppure indicato con `--matlab`.
+Le dipendenze principali sono fissate alle versioni dell'esperimento. Per validare il dataset e generare i report basta questo ambiente Python. Per nuovi segnali serve anche EDArt; per eseguire le pipeline Ledalab servono MATLAB e Ledalab. Installazione e percorsi attesi sono descritti in [external/README.md](external/README.md). MATLAB deve essere disponibile come `matlab`, oppure indicato con `--matlab`.
 
 ## Dataset incluso
 
@@ -48,7 +48,7 @@ Sono inclusi anche i 690 `result.json` dei tool in `outputs/tool_outputs/eda_dat
 
 ## Uso sui risultati della tesi
 
-Nella stessa sessione PowerShell, con `PYTHONPATH=src`, i comandi seguenti usano automaticamente il database incluso. La generazione dei report legge i risultati salvati e non riesegue i tool o il matching. Per questi comandi non occorre installare EDArt, MATLAB o Ledalab.
+Nella stessa sessione PowerShell, con `PYTHONPATH=src`, i comandi seguenti usano automaticamente il database incluso. La generazione dei report legge i risultati salvati e non riesegue i tool o il matching.
 
 ```powershell
 .venv\Scripts\python -m eda_benchmark.data_management.dataset.validate_dataset
@@ -61,7 +61,7 @@ I report Excel vengono creati in `outputs/reports/eda_dataset_230/`; le figure i
 
 ## Nuovi esperimenti
 
-Installare prima EDArt e Ledalab nei percorsi indicati in [external/README.md](external/README.md). Modificare `COMMON` e `SCENARIOS` in `src/eda_benchmark/data_management/dataset/insert_scenario.py` e scegliere un **nuovo** percorso `--database`, da passare a tutti gli script, inclusi quelli di validazione e report. Il profilo della tesi usa 120 s e 32 Hz.
+Modificare `COMMON` e `SCENARIOS` in `src/eda_benchmark/data_management/dataset/insert_scenario.py` e scegliere un **nuovo** percorso `--database`, da passare a tutti gli script, inclusi quelli di validazione e report. Il profilo della tesi usa 120 s e 32 Hz.
 
 Ordine di esecuzione: `dataset.init_database` → `dataset.insert_scenario` → `dataset.generate_and_store_signal` → `benchmark.init_tool_database` → `benchmark.insert_tool_configurations` → `benchmark.insert_matching_configuration` → `pipelines.common_tool.run_tool_benchmark` → `evaluation.matching_evaluation.run_matching_evaluation`. I primi sei moduli hanno prefisso `eda_benchmark.data_management`; gli ultimi due `eda_benchmark`.
 

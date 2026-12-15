@@ -34,7 +34,6 @@ src/eda_benchmark/data_management/singoloSegnale/
 data/generated/**
 data/processed/**
 results/**
-!results/README.md
 outputs/**
 
 # Final thesis dataset (other experiments and backups remain local)

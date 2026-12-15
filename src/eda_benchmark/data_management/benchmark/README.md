@@ -5,43 +5,10 @@ le configurazioni dei tool e della valutazione e verificano i risultati.
 La preparazione degli scenari EDArt, dei segnali sintetici e della ground
 truth si trova nella cartella `../dataset/`.
 
-Il database definitivo dei 230 segnali sintetici è incluso nel repository in
-`data/generated/eda_dataset_230/eda_dataset_230.sqlite3`, rispetto al root del progetto.
-
-## Ambito attuale
-
-Il confronto usa soltanto:
-
-- campione del picco SCR, indicizzato da zero;
-- ampiezza della singola SCR, normalizzata in microSiemens (`uS`).
-
-## Struttura
-
-- `eda_tool`: anagrafica stabile di Ledalab e NeuroKit2;
-- `tool_configuration`: versione, algoritmo, frequenza, nomi degli output,
-  parametri e ambiente;
-- `tool_execution`: esecuzione, tempo misurato e `native_scr_count` sull'intero segnale;
-- `detected_scr_event`: picco e ampiezza restituiti dal tool;
-- `evaluation_configuration`: tolleranza sul picco e strategia di matching;
-- `execution_evaluation`: valutazione di una singola esecuzione;
-- `event_match`: coppie uno-a-uno tra ground truth e tool, cioe' i veri
-  positivi.
-
-I falsi positivi e i falsi negativi sono gli eventi non abbinati. Le viste
-`event_comparison_view` e `evaluation_metrics_view` calcolano gli errori
-evento-per-evento e le metriche aggregate senza duplicare valori derivati.
-
-L'errore con segno e' sempre definito come `tool - ground truth`.
-
-## Scelte da fissare prima del matching
-
-Lo schema non inserisce una tolleranza predefinita. Prima della valutazione
-occorre registrare esplicitamente:
-
-1. la tolleranza temporale del picco in secondi;
-2. la strategia di matching uno-a-uno;
-3. la definizione di ampiezza adottata da ciascun tool, documentata nella
-   metodologia della tesi.
+Tabelle, viste, unità e convenzioni sono descritte nello
+[schema del database](../../../../docs/schema_database.md).
+Per il dataset definitivo e il flusso completo vedere il
+[README principale](../../../../README.md).
 
 ## Comandi
 
